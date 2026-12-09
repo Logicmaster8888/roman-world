@@ -1,0 +1,125 @@
+// kit.js: shared materials, geometry helpers, registries and the mesh baker.
+// Every building is made from these few primitives, so a later port (e.g. Unity)
+// only has to swap this file's helpers for prefabs.
+import * as THREE from 'three';
+export { THREE };
+
+// ---------- seeded random ----------
+let _s = 7;
+export const seed = s => { _s = s; };
+export const rnd = () => (_s = (_s * 16807) % 2147483647) / 2147483647;
+export const pick = a => a[(rnd() * a.length) | 0];
+
+// ---------- materials ----------
+const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+const two = { side: THREE.DoubleSide };
+export const M = {
+  plaster: lam(0xf0e9da), plaster2: lam(0xe6dbc4), marble: lam(0xf6f3ec), stone: lam(0xd3caB2),
+  wall: lam(0xc8bda3), pave: lam(0xd2cbb9), street: lam(0xa29c8f), main: lam(0xb9b19f),
+  roofA: lam(0xb4532e, two), roofB: lam(0xc36b3d, two), roofC: lam(0x9c4828, two), thatch: lam(0xb59b5d, two),
+  garden: lam(0x6c9343), lawn: lam(0x86a84e), pool: lam(0x3f8db5), dark: lam(0x3a2f28), wood: lam(0x6e4e30),
+  dirt: lam(0xb4a27e), bronze: lam(0x34453a), gold: lam(0xd8a940), awning: lam(0xb8462e, two), awning2: lam(0xe4d6a8, two),
+  hay: lam(0xd9bd6a),
+};
+export const ROOFS = [M.roofA, M.roofB, M.roofC];
+
+// ---------- unit geometry (base at y=0) ----------
+export const G = {
+  box: new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0),
+  col: new THREE.CylinderGeometry(1, 1, 1, 10).translate(0, .5, 0),
+  disc: new THREE.CylinderGeometry(1, 1, 1, 28).translate(0, .5, 0),
+  dome: new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+  cone: new THREE.ConeGeometry(1, 1, 20).translate(0, .5, 0),
+  sph: new THREE.SphereGeometry(1, 12, 8),
+};
+
+export function mk(p, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, ry = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = ry; p.add(m); return m;
+}
+// box(parent, material, centerX, centerZ, width, depth, height, baseY)
+export const box = (p, mat, x, z, w, d, h, y = 0) => mk(p, G.box, mat, x, y, z, w, h, d);
+export const cyl = (p, mat, x, z, r, h, y = 0) => mk(p, G.col, mat, x, y, z, r, h, r);
+
+// Hip roof (or gable when gable=true) over a w x d footprint, ridge along the long side.
+const roofCache = new Map();
+export function roofGeo(w, d, h, gable = false, o = .6) {
+  const key = [w, d, h, o].map(v => v.toFixed(1)).join() + gable;
+  if (roofCache.has(key)) return roofCache.get(key);
+  let W = w + 2 * o, D = d + 2 * o, rot = false;
+  if (D > W) { [W, D] = [D, W]; rot = true; }
+  const k = gable ? W / 2 : (W - D) / 2, hw = W / 2, hd = D / 2;
+  const a = [-hw, 0, -hd], b = [hw, 0, -hd], c = [hw, 0, hd], e = [-hw, 0, hd], r1 = [-k, h, 0], r2 = [k, h, 0];
+  const tris = [e, c, r2, e, r2, r1, b, a, r1, b, r1, r2, c, b, r2, a, e, r1];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+  g.computeVertexNormals(); if (rot) g.rotateY(Math.PI / 2);
+  roofCache.set(key, g); return g;
+}
+export const roof = (p, mat, x, z, w, d, y, h, gable = false, o) => mk(p, roofGeo(w, d, h, gable, o), mat, x, y, z);
+
+export function column(p, x, z, y, h, r = .42, mat = M.marble) {
+  mk(p, G.col, mat, x, y, z, r, h, r);
+  mk(p, G.box, mat, x, y + h - .3, z, r * 2.5, .3, r * 2.5);   // capital
+  mk(p, G.box, mat, x, y, z, r * 2.3, .25, r * 2.3);          // base
+}
+// row of columns from (x0,z0) to (x1,z1), n columns
+export function colonnade(p, x0, z0, x1, z1, n, y, h, r) {
+  for (let i = 0; i < n; i++) { const t = n === 1 ? .5 : i / (n - 1); column(p, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, y, h, r); }
+}
+// stepped platform: n steps, each `rise` high, shrinking by `run`
+export function steps(p, mat, x, z, w, d, n, rise, run, y = 0) {
+  for (let i = 0; i < n; i++) box(p, mat, x, z, w - i * 2 * run, d - i * 2 * run, rise, y + i * rise);
+  return y + n * rise;
+}
+// low balustrade along a line
+export function rail(p, x0, z0, x1, z1, y = 0, h = 1.1) {
+  const L = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(x1 - x0, z1 - z0);
+  const g = new THREE.Group(); g.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); g.rotation.y = a; p.add(g);
+  box(g, M.marble, 0, 0, .5, L, .25, h - .25); box(g, M.marble, 0, 0, .6, L, .2, 0);
+  for (let t = -L / 2 + .4; t < L / 2; t += .7) box(g, M.marble, 0, t, .28, .28, h - .45, .2);
+}
+
+// ---------- registries ----------
+export const PICKS = [];   // groups the player can click; userData.info = {name, desc}
+// A building: a group placed at (x,z) in its parent, rotated ry. Registered for click-to-inspect.
+export function bld(parent, name, desc, x, z, ry = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
+  g.userData.info = { name, desc }; parent.add(g); PICKS.push(g); return g;
+}
+// Same, but normalised so that local width >= depth (rotates 90 degrees when the lot is tall).
+export function lot(parent, name, desc, L) {
+  const tall = L.d > L.w, g = bld(parent, name, desc, L.x, L.z, tall ? Math.PI / 2 : 0);
+  return { g, w: tall ? L.d : L.w, d: tall ? L.w : L.d };
+}
+// Tree marker: resolved to world position when the town is baked.
+export function tree(p, x, z, type = 'cypress', s = 1) {
+  const o = new THREE.Object3D(); o.position.set(x, 0, z); o.userData.tree = { type, s }; p.add(o); return o;
+}
+
+// ---------- bake: merge a built town into one mesh per material ----------
+export function bake(root, trees, picks) {
+  root.updateMatrixWorld(true);
+  for (const g of PICKS) if (!g.userData.box) { g.userData.box = new THREE.Box3().setFromObject(g); picks.push(g.userData); }
+  const buckets = new Map(), v = new THREE.Vector3();
+  root.traverse(o => {
+    if (o.userData.tree) { o.getWorldPosition(v); trees.push({ x: v.x, z: v.z, y: v.y, ...o.userData.tree }); return; }
+    if (!o.isMesh) return;
+    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.applyMatrix4(o.matrixWorld);
+    if (!buckets.has(o.material)) buckets.set(o.material, []);
+    buckets.get(o.material).push(g);
+  });
+  const out = new THREE.Group();
+  for (const [mat, list] of buckets) {
+    let n = 0; for (const g of list) n += g.attributes.position.count;
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3); let off = 0;
+    for (const g of list) { P.set(g.attributes.position.array, off * 3); N.set(g.attributes.normal.array, off * 3); off += g.attributes.position.count; g.dispose(); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; out.add(m);
+  }
+  return out;
+}
