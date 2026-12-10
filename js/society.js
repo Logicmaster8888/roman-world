@@ -609,7 +609,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   const svcKey = L => L.service ? 'svc_' + L.service : null;
   const stallFor = (L, k) => L.stalls?.find(st => st.goods.includes(k));
   function buy(p, k, qty, L) {                                       // a person buys goods at a place (or the island market)
-    const I = M(L ? L.island : p.hh.home.island), black = L && L.black, price = I.prices[k] * (black ? .7 : L && !L.market ? 1.05 : 1), from = L && (L.stock[k] || 0) > 0 ? L.stock : I.stock;
+    const I = M(L ? L.island : p.hh.home.island), black = L && L.black, price = I.prices[k] * (black ? .7 : L && !L.market ? 1.05 : 1) * (GOODS[k].food && S.local ? S.local(L ? L.x : p.x, L ? L.z : p.z) : 1), from = L && (L.stock[k] || 0) > 0 ? L.stock : I.stock;
     I.demand[k] = (I.demand[k] || 0) + qty;
     const got = Math.min(qty, Math.floor(from[k] || 0)); if (got <= 0) return 0; if (!GOODS[k].svc) p.carry = k;   // what they carry home
     const cost = price * got, tax = black ? 0 : cost * .01;

@@ -125,7 +125,26 @@ export function marker(p, x, z, data, y = 0, ry = 0) {
 }
 
 // ---------- bake: merge a built town into one mesh per material ----------
-export function bake(root, trees, picks, markers = []) {
+// Merge one material's pieces into a single mesh (positions and normals; planar UVs for textured materials).
+export function mergeGeos(mat, list) {
+  let n = 0; for (const g of list) n += g.attributes.position.count;
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = mat.vertexColors ? new Float32Array(n * 3) : null; let off = 0;
+  for (const g of list) { P.set(g.attributes.position.array, off * 3); N.set(g.attributes.normal.array, off * 3); if (C) C.set(g.attributes.color.array, off * 3); off += g.attributes.position.count; g.dispose(); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  if (C) geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  if (mat.map && mat.userData.uv) {           // planar mapping from above
+    const k = mat.userData.uv, U = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { const nx = Math.abs(N[i * 3]), nz = Math.abs(N[i * 3 + 2]); U[i * 2] = (nx > .9 ? P[i * 3 + 2] : P[i * 3]) * k; U[i * 2 + 1] = (nz > .9 || nx > .9 ? P[i * 3 + 1] : P[i * 3 + 2]) * k; }
+    geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  }
+  geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; return m;
+}
+
+// Bake a built group into merged meshes. With a store (lod.js chunkStore) the pieces go into tiles by size
+// and are merged later across every building, so far tiles and small pieces can be dropped by distance.
+export function bake(root, trees, picks, markers = [], store = null) {
   root.updateMatrixWorld(true);
   for (const g of PICKS) if (!g.userData.box) { g.userData.box = new THREE.Box3().setFromObject(g); picks.push(g.userData); }
   const buckets = new Map(), v = new THREE.Vector3(), bb = new THREE.Box3(), mine = [], solid = new Map(), SG = 16;
@@ -139,26 +158,15 @@ export function bake(root, trees, picks, markers = []) {
     if (sh > 1.2 && sa < 600 && sa > .02) { const s = [bb.min.x, bb.max.x, bb.min.z, bb.max.z, bb.min.y, bb.max.y];
       for (let i = Math.floor(s[0] / SG); i <= Math.floor(s[1] / SG); i++) for (let j = Math.floor(s[2] / SG); j <= Math.floor(s[3] / SG); j++) { const k = i + ',' + j; if (!solid.has(k)) solid.set(k, []); solid.get(k).push(s); } }
     const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && !(k === 'color' && o.material.vertexColors)) g.deleteAttribute(k);
     g.applyMatrix4(o.matrixWorld);
+    if (store) { const ext = Math.max(bb.max.x - bb.min.x, sh, bb.max.z - bb.min.z); store.add(o.material, g, store.sizeClass(ext, g.attributes.position.count / 3), (bb.min.x + bb.max.x) / 2, (bb.min.z + bb.max.z) / 2); return; }
     if (!buckets.has(o.material)) buckets.set(o.material, []);
     buckets.get(o.material).push(g);
   });
   for (const t of mine) if (!(solid.get(Math.floor(t.x / SG) + ',' + Math.floor(t.z / SG)) || []).some(s => t.x > s[0] + .15 && t.x < s[1] - .15 && t.z > s[2] + .15 && t.z < s[3] - .15 && s[4] < t.y + 1 && s[5] > t.y + 1.5)) trees.push(t);
+  if (store) return null;
   const out = new THREE.Group();
-  for (const [mat, list] of buckets) {
-    let n = 0; for (const g of list) n += g.attributes.position.count;
-    const P = new Float32Array(n * 3), N = new Float32Array(n * 3); let off = 0;
-    for (const g of list) { P.set(g.attributes.position.array, off * 3); N.set(g.attributes.normal.array, off * 3); off += g.attributes.position.count; g.dispose(); }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-    if (mat.map && mat.userData.uv) {           // planar mapping from above
-      const k = mat.userData.uv, U = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) { const nx = Math.abs(N[i * 3]), nz = Math.abs(N[i * 3 + 2]); U[i * 2] = (nx > .9 ? P[i * 3 + 2] : P[i * 3]) * k; U[i * 2 + 1] = (nz > .9 || nx > .9 ? P[i * 3 + 1] : P[i * 3 + 2]) * k; }
-      geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
-    }
-    geo.computeBoundingSphere();
-    const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; out.add(m);
-  }
+  for (const [mat, list] of buckets) out.add(mergeGeos(mat, list));
   return out;
 }

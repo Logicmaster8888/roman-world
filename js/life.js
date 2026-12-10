@@ -1,5 +1,6 @@
 // life.js: everything that moves — townsfolk, market crowds, soldiers, ox carts, ships and grazing herds.
-import { THREE, M, rnd, pick, mk, G } from './kit.js';
+import { THREE, M, rnd, pick, mk, G, mergeGeos } from './kit.js';
+import { compact, trackMoving } from './lod.js';
 import { makeShip } from './buildings/harbor.js';
 import { route } from './terrain.js';
 
@@ -172,5 +173,5 @@ function makeCart() {
   for (const [lx, lz] of [[-.25, 2], [.25, 2], [-.25, 3.2], [.25, 3.2]]) mk(g, G.box, M.dark, lx, 0, lz, .14, .78, .14);
   mk(g, new THREE.CylinderGeometry(.16, .26, 1.0, 6).translate(0, .5, 0), M.blue, 0, 1.0, .1); mk(g, G.sph, M.cow, 0, 2.15, .1, .15, .15, .15);
   g.userData.wheels = wheels; g.traverse(m => { if (m.isMesh) m.castShadow = true; });
-  return g;
+  return trackMoving(compact(g, mergeGeos, wheels), 750);   // the wheels keep turning; the rest is one mesh per material
 }

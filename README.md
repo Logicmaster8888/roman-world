@@ -21,14 +21,17 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 ## Controls
 - **Map:** drag to move, right-drag or Shift-drag to turn and tilt, wheel to zoom. W A S D move, Q E turn, R F zoom. Click a building to inspect it.
 - **Walk the streets:** button in the places panel. W A S D walk, Shift run, drag to look, Esc to return to the map.
+- **Map squares:** button in the places panel. Each press shows the next layer over the map in 100 m squares: people, food prices nearby, danger, open plots, then off. Click a square to read it. The economy panel's Squares tab lists the busiest, dearest, most dangerous and most open squares.
 - **Train units:** button in the places panel, or click the Campus Martius, legion camp, gymnasium or naval harbour. Pick Rome or Greece, queue up to five units, then watch them march out to drill. Each unit has a short history; each side has notes on how its soldiers lived.
 
 ## How the code is laid out
 | File | What it does |
 |---|---|
 | `js/world.js` | The world as data: islands, settlements and their districts, sites, carved basins, aqueducts, roads (with branches), sea lanes. Start here to grow the world. |
-| `js/terrain.js` | Island height field, terraces, ground colours, farm fields, sea, roads, tree instancing. |
-| `js/kit.js` | Materials, primitive helpers (box, roof, column, steps, rail), click registry, markers, and the baker that merges a town into one mesh per material. |
+| `js/terrain.js` | Island height field, terraces, ground colours, farm fields, sea, roads, tree instancing. The ground is drawn in 200 m tiles at four levels of detail. |
+| `js/kit.js` | Materials, primitive helpers (box, roof, column, steps, rail), click registry, markers, and the baker that merges buildings into one mesh per material. |
+| `js/lod.js` | Detail by distance: building pieces in 100 m tiles by size, rings that hide small pieces far from the camera, thinned crops and trees, merged ships and carts, and tiles for houses built during play. |
+| `js/grid.js` | The map in 100 m squares: people, residents, food on hand nearby (which sets local food prices), open plots and danger in each, recounted every two seconds, and the overlay that paints them. |
 | `js/textures.js` | Procedural canvas textures: roof tiles, paving, ground, sail. |
 | `js/towns.js` | Settlement layouts by tier (`city` with terraces and walls, `village`) and the `BUILDERS` registry. |
 | `js/buildings/roman.js` | Domus, insula, houses, garden, portico, temple, basilica, baths, macellum, forum. |
@@ -79,8 +82,11 @@ Sums are kept in asses (1 aureus = 25 denarii = 400 asses). A day lasts 20 minut
 ### Who works, who watches
 Every place sells something and buys something (`tradeOf` in `society.js` lists both, and the building card shows them). Where posts stand open and no local can reach them, families arrive by sea and settle on a plot within walking distance, on every island. The crowds at the arena, the theatres, the baths, temples and sights are townsfolk who walked there and paid: the rich sit at the front, the middling above, the poor stand at the top. Every fourth day is a festival; work stops early for the games. Farm villas each work their own ring of fields; when food is dear, a family clears open farmland and starts a farm. Raiders from the camp in the Northern Wilds fall on farms and outlying works; the fort's garrison and the workers fight back, and the legion can storm the camp.
 
+### Detail by distance
+Every building piece is filed by size: tiny detailed ones (cups, lamps, shields) are drawn within 190 m of the camera, small ones (carts, stalls, doors, statues) within 650 m, and big ones (walls, roofs, temples) everywhere, so far towns show as silhouettes. Wheat is drawn within 650 m, vines within 850 m, and trees within 800 m, with plain eight-sided shapes beyond. People and figures are drawn within 720 m. The ground uses 5 m points near the camera and 10, 20 and 40 m further off. Plain coloured materials share one material with the colour in the vertices, so a 100 m tile costs a few draw calls. The rings are in `RING` in `lod.js`. `window.__atlantis.perf` shows draw calls, triangles and the time each part of a frame takes.
+
 ### Planned
-Detail by distance (full models near the camera, simpler ones further off, silhouettes beyond) and a 100 m grid that keeps local supply and demand, plots and danger, then the Greek island with the Greek buildings moved there (Atlantis becomes fully Roman), with a Roman and a Greek version of every feature. Craft villages and philosophers on each island, the Titans' island, the remaining wonders, walk-mode collisions, battles between trained units.
+Batched ticks for people far off screen, zone multipliers per island, then the Greek island with the Greek buildings moved there (Atlantis becomes fully Roman), with a Roman and a Greek version of every feature. Craft villages and philosophers on each island, the Titans' island, the remaining wonders, walk-mode collisions, battles between trained units.
 
 ### Porting later (Unity, Godot, Unreal)
 Every building is built from a handful of primitives in `kit.js`, laid out from plain data in `world.js`. A port can reuse `world.js` and the layout logic, and swap the primitives for prefabs or exported glTF models.

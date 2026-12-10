@@ -4,6 +4,7 @@ import { courtRing } from './roman.js';
 import { statue } from './greek.js';
 import { field, fieldAt, farms, slope, inSettlement } from '../terrain.js';
 import * as DT from './details.js';
+import { thin, RING } from '../lod.js';
 
 export function villa(p, L, S) {
   const g = bld(p, 'Farm villa', 'Villa rustica: the owner\'s house, a barn, a wine press and a threshing floor.', 0, 0, S.ry || 0);
@@ -117,5 +118,7 @@ export function crops(scene, H, W, trees) {
   if (vm) vm.castShadow = true;
   const hm = put(hay, new THREE.ConeGeometry(1.6, 2.8, 8).translate(0, 1.4, 0), M.hay);
   if (hm) hm.castShadow = true;
+  // far fields show their colour on the ground; the tufts and rows are only drawn inside their rings
+  if (wm) thin(wm, 0, RING.wheat); if (vm) thin(vm, 0, RING.vines); if (hm) thin(hm, 0, RING.vines);
   return { wheat, vines, hay };
 }

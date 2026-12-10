@@ -1,8 +1,9 @@
 // army.js: soldiers you train, their drills, triremes on patrol, and the games in the amphitheatre.
 // Everything is drawn with instanced body parts (Figures), so hundreds of men cost a handful of draw calls.
-import { THREE, M, rnd, pick, mk, G } from './kit.js';
+import { THREE, M, rnd, pick, mk, G, mergeGeos } from './kit.js';
 import { UNITS, FACTIONS, LOOKS } from './units.js';
 import { makeShip } from './buildings/harbor.js';
+import { nearView, compact, trackMoving, RING } from './lod.js';
 
 const SKIN = [0xe0b48c, 0xc99a70, 0xa87652, 0xeac2a0, 0x8d5e3c];
 const HORSES = [0x6b4a2e, 0x8a5a32, 0x3a2a20, 0xd8d0c0, 0x9a8a78, 0x5a3a22];
@@ -27,6 +28,10 @@ const GEO = {
 };
 
 // ---------- instanced figure renderer ----------
+// send only the copies in use to the graphics card, not the whole buffer
+export function upload(m, n) {
+  for (const a of [m.instanceMatrix, m.instanceColor]) { if (!a) continue; a.clearUpdateRanges(); if (n) { a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } }
+}
 const o = new THREE.Object3D(); o.rotation.order = 'YXZ';
 const col = new THREE.Color();
 export class Figures {
@@ -42,13 +47,13 @@ export class Figures {
   begin() { for (const k in this.parts) this.parts[k].n = 0; }
   // part k, colour, at (x,y,z) facing ry, offset (ox,oy,oz) in the figure's frame, scale, then pitch rx, roll rz, extra yaw pry
   put(k, c, x, y, z, ry, ox, oy, oz, sx, sy, sz, rx = 0, rz = 0, pry = 0) {
-    const P = this.parts[k]; if (P.n >= P.cap) return;
+    const P = this.parts[k]; if (P.n >= P.cap || !nearView(x, y, z)) return;   // beyond the people ring a figure is under a pixel
     const cs = Math.cos(ry), sn = Math.sin(ry);
     o.position.set(x + ox * cs + oz * sn, y + oy, z - ox * sn + oz * cs);
     o.rotation.set(rx, ry + pry, rz); o.scale.set(sx, sy, sz); o.updateMatrix();
     P.m.setMatrixAt(P.n, o.matrix); P.m.setColorAt(P.n, col.setHex(c)); P.n++;
   }
-  end() { for (const k in this.parts) { const P = this.parts[k]; P.m.count = P.n; P.m.instanceMatrix.needsUpdate = true; if (P.m.instanceColor) P.m.instanceColor.needsUpdate = true; } }
+  end() { for (const k in this.parts) { const P = this.parts[k]; P.m.count = P.n; upload(P.m, P.n); } }
 }
 
 // One man. f = his own colours, p = pose: { mounted, spear: 'up'|'level'|'half'|'none', swing, sling, bob }
@@ -109,7 +114,7 @@ function scorpio() {
   mk(g, G.box, M.iron, 0, 1.1, .9, .5, .5, .35);
   for (const s of [-1, 1]) { const arm = mk(g, G.box, w, s * .45, 1.3, .95, .7, .08, .1); arm.rotation.y = s * .5; }
   g.traverse(m => { if (m.isMesh) m.castShadow = true; });
-  return g;
+  return trackMoving(compact(g, mergeGeos), 750);
 }
 
 export const mkFig = (L, k = 0) => ({ tunic: Array.isArray(L.tunic) ? pick(L.tunic) : L.tunic, skin: pick(SKIN), shield: Array.isArray(L.shieldColor) ? L.shieldColor[k % L.shieldColor.length] : L.shieldColor, horse: pick(HORSES) });
@@ -332,7 +337,7 @@ export function createArmy(scene, W, ground, markers) {
     update(dt, time) {
       for (const f of Object.keys(queue)) { const q = queue[f]; if (!q.length) continue; q[0].t += dt; if (q[0].t >= q[0].time) { const it = q.shift(); const u = spawn(it.type); if (u) u.exp = it.exp || 0; changed(); } }
       F.begin();
-      for (const u of [...units]) { if (u.def.ship) { updateShip(u, dt, time); continue; } const st = updateUnit(u, dt, time); if (units.includes(u)) drawUnit(u, st, time); }
+      for (const u of [...units]) { if (u.def.ship) { updateShip(u, dt, time); continue; } const st = updateUnit(u, dt, time); if (units.includes(u) && nearView(u.x, 0, u.z, RING.people + 80)) drawUnit(u, st, time); }
       for (let i = shots.length - 1; i >= 0; i--) {
         const s = shots[i]; s.t += dt / s.T;
         if (s.t > 1 + (s.kind === 'bolt' ? 2.5 / s.T : 0)) { shots.splice(i, 1); continue; }

@@ -65,6 +65,10 @@ body[data-mode=walk] #help b:nth-child(-n+8),body[data-mode=walk] #help span:nth
 @media(max-width:700px){#army{top:auto;bottom:0;left:0;right:0;width:auto;max-height:58vh;border-radius:14px 14px 0 0}body.army #info{display:none}
 #help{display:none}#atlas{width:auto;right:14px;display:flex;gap:8px;align-items:center;padding:8px 10px;overflow-x:auto}#atlas h1,#atlas p{display:none}#towns{display:flex;gap:8px}.acts{margin:0;flex:none}.town,.walkbtn{margin:0;flex:none;width:auto}}
 
+/* the 100 m squares overlay: its legend sits above the building card */
+#legend{bottom:auto;top:14px;left:258px;width:220px;padding:10px 12px;font-size:13px}#legend[hidden]{display:none}#legend b{display:block;font:700 14px Cinzel,serif;margin-bottom:6px}
+.lgbar{height:12px;border-radius:3px}.lgends{display:flex;justify-content:space-between;margin-top:3px}#legend p{margin:4px 0 0;opacity:.75}
+@media(max-width:700px){#legend{top:auto;bottom:14px;left:auto;right:14px;width:180px}}
 /* economy: panel, tiles, tables, cards, gold labels */
 .tog[aria-pressed=true]{background:var(--gold);color:#2a211b}
 #econ{top:14px;right:14px;width:440px;max-height:calc(100vh - 28px);overflow:auto;padding:12px 14px}
@@ -98,13 +102,14 @@ body[data-mode=walk] #help b:nth-child(-n+8),body[data-mode=walk] #help span:nth
 </head>
 <body>
 <div id="loading"><div><h1>Atlantis</h1><span id="load">Loading…</span></div></div>
-<div id="atlas" class="panel"><h1>Atlantis</h1><div class="acts"><button id="walk" class="walkbtn">Walk the streets</button><button id="trainbtn" class="walkbtn alt">Train units</button></div><div class="acts"><button id="econbtn" class="walkbtn alt">Economy</button><button id="pursebtn" class="walkbtn alt tog" aria-pressed="false" title="Show the purse over each person's head">Purses</button><button id="homebtn" class="walkbtn alt tog" aria-pressed="false" title="Show each household's savings over its house">Savings</button></div><p id="treasury" title="Gold, silver and copper: 1 aureus = 25 denarii = 400 asses. The treasury takes taxes, harbour dues, tickets and the mint's new coin, and pays wages, the legion and the games."></p><p>Places</p><div id="towns"></div></div>
+<div id="atlas" class="panel"><h1>Atlantis</h1><div class="acts"><button id="walk" class="walkbtn">Walk the streets</button><button id="trainbtn" class="walkbtn alt">Train units</button></div><div class="acts"><button id="econbtn" class="walkbtn alt">Economy</button><button id="pursebtn" class="walkbtn alt tog" aria-pressed="false" title="Show the purse over each person's head">Purses</button><button id="homebtn" class="walkbtn alt tog" aria-pressed="false" title="Show each household's savings over its house">Savings</button></div><div class="acts"><button id="gridbtn" class="walkbtn alt tog" aria-pressed="false" title="Paint the map in 100 m squares: people, food prices, danger, open plots. Press again for the next layer.">Map squares</button></div><p id="treasury" title="Gold, silver and copper: 1 aureus = 25 denarii = 400 asses. The treasury takes taxes, harbour dues, tickets and the mint's new coin, and pays wages, the legion and the games."></p><p>Places</p><div id="towns"></div></div>
 <section id="army" class="panel" hidden aria-label="Train units">
   <div class="ahead"><h2>Train units</h2><button class="x" aria-label="Close the training panel">×</button></div>
   <div class="tabs" role="tablist"><button data-f="rome" role="tab">Rome</button><button data-f="greece" role="tab">Greece</button></div>
   <div class="abody"></div>
 </section>
 <div id="info" class="panel"><p class="hint">Click any building to see what it is.</p></div>
+<div id="legend" class="panel" hidden><b id="lgname"></b><div class="lgbar" id="lgbar"></div><div class="lgends"><span id="lglo"></span><span id="lghi"></span></div><p>Click a square to read it.</p></div>
 <div id="help" class="panel">
   <b>Drag</b><span>Move the map</span>
   <b>Right-drag</b><span>Turn and tilt (or Shift-drag)</span>

@@ -1,5 +1,6 @@
 // terrain.js: height field, ground colours (grass, farm fields, rock, sand), sea, roads and tree instancing.
 import { THREE, rnd, TX } from './kit.js';
+import { track, thin, RING } from './lod.js';
 
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
 function vn(x, z) {
@@ -217,34 +218,68 @@ export function wholeField(W, T, cx, cz) {
 export const aqueductPath = Q => path(Q.from, Q.to, Q.wob ?? 30, 9, Q.f ?? 1);
 export const inSettlement = (W, x, z, pad = 0) => [...W.settlements, ...(W.sites || [])].some(T => Math.max(Math.abs(x - T.x), Math.abs(z - T.z)) < T.r + pad);
 
+// The ground is sampled once on a 5 m grid, then cut into 200 m tiles. Each tile has four meshes (5, 10, 20 and 40 m
+// spacing) and lod.js shows the one that fits the camera's distance. Skirts hang under every tile edge so no gap
+// shows where a fine tile meets a coarse one. Normals come from the whole grid, so the light has no seams.
+export const GROUND_LEVELS = [[1, 0, 500], [2, 500, 1100], [4, 1100, 2000], [8, 2000, Infinity]];
 export function buildTerrain(scene, H, W) {
-  const B = bounds(W), SX = B.x1 - B.x0, SZ = B.z1 - B.z0;
-  const g = new THREE.PlaneGeometry(SX, SZ, Math.round(SX / 5), Math.round(SZ / 5)); g.rotateX(-Math.PI / 2); g.translate((B.x0 + B.x1) / 2, 0, (B.z0 + B.z1) / 2);
-  const pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, H(pos.getX(i), pos.getZ(i)));
-  g.computeVertexNormals();
-  const nor = g.attributes.normal, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+  const B = bounds(W), SX = B.x1 - B.x0, SZ = B.z1 - B.z0, NX = Math.round(SX / 5), NZ = Math.round(SZ / 5), dx = SX / NX, dz = SZ / NZ, W1 = NX + 1;
+  const hy = new Float32Array(W1 * (NZ + 1));
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) hy[j * W1 + i] = H(B.x0 + i * dx, B.z0 + j * dz);
+  const at = (i, j) => hy[Math.min(NZ, Math.max(0, j)) * W1 + Math.min(NX, Math.max(0, i))];
+  const nor = new Float32Array(hy.length * 3), col = new Float32Array(hy.length * 3), c = new THREE.Color();
   const C = h => new THREE.Color(h);
-  const track = C(0xb5a27c), sand = C(0xd9cb9c), g1 = C(0x83a44c), g2 = C(0x5e8a3a), dry = C(0xa9a65e), rock = C(0x8d877a), town = C(0x93ad5c);
+  const track_ = C(0xb5a27c), sand = C(0xd9cb9c), g1 = C(0x83a44c), g2 = C(0x5e8a3a), dry = C(0xa9a65e), rock = C(0x8d877a), town = C(0x93ad5c);
   const fields = [null, C(0xcfb560), C(0x98b04e), C(0x8f7149), C(0xb7b45c)];
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ny = nor.getY(i);
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+    const k = j * W1 + i, x = B.x0 + i * dx, z = B.z0 + j * dz, y = hy[k];
+    let nx = (at(i - 1, j) - at(i + 1, j)) / (2 * dx), nz = (at(i, j - 1) - at(i, j + 1)) / (2 * dz), ny = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    nor[k * 3] = nx; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = nz;
     if (y < 1.6) c.copy(sand);
     else {
       c.copy(g1).lerp(g2, fbm(x * .015, z * .015)).lerp(dry, sm(20, 60, y) * .7);
       const f = field(W, x, z); if (f && ny > .93) c.copy(fields[f]).lerp(g2, fbm(x * .1, z * .1) * .25);
       if (inSettlement(W, x, z, 2)) c.copy(town);
       c.lerp(rock, Math.max(sm(.85, .65, ny), sm(70, 110, y)));
-      const rdist = W._roadD ? W._roadD(x, z) : 99; if (rdist < 9) c.lerp(track, 1 - sm(4, 9, rdist));
+      const rdist = W._roadD ? W._roadD(x, z) : 99; if (rdist < 9) c.lerp(track_, 1 - sm(4, 9, rdist));
     }
-    col.set([c.r, c.g, c.b], i * 3);
+    col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
   }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const gt = TX.ground.clone(); gt.repeat.set(SX / 9, SZ / 9); gt.needsUpdate = true;
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: gt })); m.receiveShadow = true; scene.add(m);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: gt }), group = new THREE.Group(), T = 40;
+  let tiles = 0, tris0 = 0;
+  for (let tj = 0; tj < NZ; tj += T) for (let ti = 0; ti < NX; ti += T) {
+    const i1 = Math.min(NX, ti + T), j1 = Math.min(NZ, tj + T);
+    let lo = Infinity; for (let j = tj; j <= j1; j += 4) for (let i = ti; i <= i1; i += 4) lo = Math.min(lo, hy[j * W1 + i]);
+    const deep = lo < -12 && Math.max(...[[ti, tj], [i1, tj], [ti, j1], [i1, j1]].map(([i, j]) => hy[j * W1 + i])) < -6;   // open sea: the coarse levels will do
+    tiles++;
+    for (const [st, near, far] of GROUND_LEVELS) {
+      if (deep && st < 4) continue;
+      const is = [], js = []; for (let i = ti; i < i1; i += st) is.push(i); is.push(i1); for (let j = tj; j < j1; j += st) js.push(j); js.push(j1);
+      const nu = is.length, nv = js.length, nvert = nu * nv + 2 * (nu + nv) * 2;
+      const P = new Float32Array(nvert * 3), N = new Float32Array(nvert * 3), Cc = new Float32Array(nvert * 3), U = new Float32Array(nvert * 2), idx = [];
+      let v = 0;
+      const put = (i, j, drop = 0) => { const k = j * W1 + i; P[v * 3] = B.x0 + i * dx; P[v * 3 + 1] = hy[k] - drop; P[v * 3 + 2] = B.z0 + j * dz;
+        N.set(nor.subarray(k * 3, k * 3 + 3), v * 3); Cc.set(col.subarray(k * 3, k * 3 + 3), v * 3); U[v * 2] = i / NX; U[v * 2 + 1] = 1 - j / NZ; return v++; };
+      for (const j of js) for (const i of is) put(i, j);
+      for (let b = 0; b < nv - 1; b++) for (let a = 0; a < nu - 1; a++) { const p0 = b * nu + a, p1 = p0 + 1, p2 = p0 + nu, p3 = p2 + 1; idx.push(p0, p2, p1, p1, p2, p3); }
+      // skirts: each edge gets a strip that hangs 14 m down, faced both ways
+      const edge = (list) => { for (let e = 0; e < list.length - 1; e++) { const [ia, ja] = list[e], [ib, jb] = list[e + 1], a0 = ja * nu + ia, b0 = jb * nu + ib;
+        const a1 = put(is[ia], js[ja], 14), b1 = put(is[ib], js[jb], 14); idx.push(a0, a1, b0, b0, a1, b1, a0, b0, a1, b0, b1, a1); } };
+      edge(is.map((_, a) => [a, 0])); edge(is.map((_, a) => [a, nv - 1])); edge(js.map((_, b) => [0, b])); edge(js.map((_, b) => [nu - 1, b]));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(P.subarray(0, v * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(N.subarray(0, v * 3), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(Cc.subarray(0, v * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(U.subarray(0, v * 2), 2));
+      g.setIndex(idx);
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m);
+      track(m, deep && st === 4 ? 0 : near, far);
+      if (st === 1) tris0 += idx.length / 3;
+    }
+  }
+  scene.add(group); group.userData = { tiles, tris0 };
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000), new THREE.MeshPhongMaterial({ color: 0x2b7fae, shininess: 80, specular: 0x9fd6f0, transparent: true, opacity: .9 }));
   sea.rotation.x = -Math.PI / 2; sea.position.y = 0; scene.add(sea);
-  return { ground: m, sea };
+  return { ground: group, sea };
 }
 
 // A winding path from a to b, sampled every 5 m.
@@ -317,10 +352,10 @@ export function scatterTrees(H, W, trees, roads) {
 export function buildTrees(scene, list) {
   const lam = c => new THREE.MeshLambertMaterial({ color: c });
   const kinds = {
-    cypress: { geo: new THREE.SphereGeometry(1, 8, 6).translate(0, 1, 0), sc: [1.25, 5.2, 1.25], y: 0, hue: [.28, .35, .16] },
-    pine: { geo: new THREE.SphereGeometry(1, 9, 5).translate(0, 0, 0), sc: [4.2, 1.6, 4.2], y: 7.5, hue: [.25, .4, .2] },
-    oak: { geo: new THREE.IcosahedronGeometry(1, 1), sc: [3.4, 3, 3.4], y: 4.5, hue: [.22, .42, .22] },
-    olive: { geo: new THREE.IcosahedronGeometry(1, 1), sc: [2.4, 1.8, 2.4], y: 2.8, hue: [.18, .22, .38] },
+    cypress: { geo: new THREE.SphereGeometry(1, 8, 6).translate(0, 1, 0), low: new THREE.OctahedronGeometry(1).translate(0, 1, 0), sc: [1.25, 5.2, 1.25], y: 0, hue: [.28, .35, .16] },
+    pine: { geo: new THREE.SphereGeometry(1, 9, 5).translate(0, 0, 0), low: new THREE.OctahedronGeometry(1), sc: [4.2, 1.6, 4.2], y: 7.5, hue: [.25, .4, .2] },
+    oak: { geo: new THREE.IcosahedronGeometry(1, 1), low: new THREE.OctahedronGeometry(1), sc: [3.4, 3, 3.4], y: 4.5, hue: [.22, .42, .22] },
+    olive: { geo: new THREE.IcosahedronGeometry(1, 1), low: new THREE.OctahedronGeometry(1), sc: [2.4, 1.8, 2.4], y: 2.8, hue: [.18, .22, .38] },
   };
   const trunkGeo = new THREE.CylinderGeometry(.2, .32, 1, 6).translate(0, .5, 0);
   const trunks = new THREE.InstancedMesh(trunkGeo, lam(0x5c4330), list.length);
@@ -335,6 +370,10 @@ export function buildTrees(scene, list) {
       if (k !== 'cypress') { o.position.set(t.x, t.y, t.z); o.scale.set(t.s, K.y * t.s, t.s); o.updateMatrix(); trunks.setMatrixAt(ti++, o.matrix); }
     });
     im.castShadow = im.receiveShadow = true; scene.add(im);
+    // far away the same tree is a plain eight-sided shape with no trunk: the silhouette ring
+    const far = new THREE.InstancedMesh(K.low, im.material, items.length);
+    far.instanceMatrix.array.set(im.instanceMatrix.array); far.instanceColor = im.instanceColor.clone(); far.receiveShadow = true; scene.add(far);
+    thin(im, 0, RING.trees); thin(far, RING.trees, Infinity, 40);
   }
-  trunks.count = ti; trunks.castShadow = true; scene.add(trunks);
+  trunks.count = ti; trunks.castShadow = true; scene.add(trunks); thin(trunks, 0, RING.trees);
 }

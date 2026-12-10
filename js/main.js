@@ -1,5 +1,6 @@
 // main.js: renderer, sky and light, strategy camera, street-level walking, click-to-inspect and the HUD.
-import { THREE, seed, bake } from './kit.js';
+import { THREE, seed, bake, mergeGeos } from './kit.js';
+import { chunkStore, updateLOD, lodStats, RING } from './lod.js';
 import { WORLD } from './world.js';
 import { makeHeight, buildTerrain, buildRoad, scatterTrees, buildTrees, terraceH } from './terrain.js';
 import { buildSettlement, buildSite } from './towns.js';
@@ -13,7 +14,8 @@ import { createEconomy } from './economy.js';
 import { armyPanel } from './armyui.js';
 import { createCitizens } from './citizens.js';
 import { createTrade } from './trade.js';
-import { dashboard, personCard, buildingCard } from './dashboard.js';
+import { dashboard, personCard, buildingCard, squareCard } from './dashboard.js';
+import { createGrid } from './grid.js';
 
 const $ = id => document.getElementById(id);
 const status = t => { $('load').textContent = t; };
@@ -142,13 +144,15 @@ function showPerson(p) {
   marker.visible = false; $('info').replaceChildren(personCard(citizens.S, p, { follow: q => { follow = q; } }));
   $('info').dataset.person = p.id; shownPerson = p;
 }
-let shownPerson = null, shownPick = null;
+let shownPerson = null, shownPick = null, shownSquare = null;
 function select(x, y) {
   let best = null; shownPerson = null; shownPick = null; delete $('info').dataset.person;
   if (x !== undefined && citizens) { const p = citizens.pickPerson(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1, camera); if (p) { showPerson(p); return; } }
-  follow = null;
+  follow = null; shownSquare = null;
   if (x !== undefined) {
     ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+    const c = grid && grid.pick(ray);                 // with the squares showing, a click reads the square
+    if (c) { marker.visible = false; shownSquare = c; $('info').replaceChildren(squareCard(citizens.S, grid, c)); return; }
     let bv = Infinity; const size = new THREE.Vector3();
     for (const p of picks) if (ray.ray.intersectBox(p.box, hit)) { p.box.getSize(size); const v = size.x * size.y * size.z + size.x * size.z; if (v < bv) { bv = v; best = p; } }
   }
@@ -201,7 +205,7 @@ function labels() {
 }
 
 // ---------- build the world ----------
-let life = null, army = null, work = null, creatures = null, econ = null, panel = null, citizens = null, dash = null, trade = null;
+let life = null, army = null, work = null, creatures = null, econ = null, panel = null, citizens = null, dash = null, trade = null, grid = null;
 // clicking a training ground opens the training panel on that side
 const GROUNDS = { 'Campus Martius': 'rome', 'Legion camp': 'rome', 'Gymnasium': 'greece', 'Naval harbour': 'greece' };
 async function build() {
@@ -212,7 +216,8 @@ async function build() {
   const roadPts = WORLD._roads;
   for (const p of roadPts) buildRoad(scene, p);
   const trees = [], markers = [];
-  const add = (root, name) => { const n = picks.length; scene.add(bake(root, trees, picks, markers)); for (let i = n; i < picks.length; i++) picks[i].town = name; };
+  const store = chunkStore();                         // every building's pieces, merged per material, 100 m tile and size
+  const add = (root, name) => { const n = picks.length; bake(root, trees, picks, markers, store); for (let i = n; i < picks.length; i++) picks[i].town = name; };
   for (const T of WORLD.settlements) { status(`Building ${T.name}…`); await tick(); add(buildSettlement(T), T.name); }
   status('Raising temples, theatres and the harbour…'); await tick();
   for (const S of WORLD.sites) add(buildSite(S), S.label || (S.anchor ? 'Atlantis' : 'Countryside'));
@@ -220,6 +225,7 @@ async function build() {
     const T = WORLD.settlements[0], end = T.y + terraceH(T, -T.terrace.N * T.terrace.P + 1) + 7;
     add(aqueduct(H, { ...A, y0: Math.max(H(...A.from) + .5, end + 13), y1: end + 3 }), 'Atlantis');
   }
+  scene.add(store.build(mergeGeos));
   status('Sowing wheat and planting vines…'); await tick();
   crops(scene, H, WORLD, trees);
   scatterTrees(H, WORLD, trees, roadPts);
@@ -235,16 +241,21 @@ async function build() {
   citizens = createCitizens(scene, WORLD, H, ground, picks, markers, trees);
   econ = createEconomy(scene, WORLD, ground, markers, citizens.S);
   trade = createTrade(scene, WORLD, ground, citizens);
+  grid = createGrid(WORLD, H, ground, citizens.S, scene);
   makeUI(); select();
   const S = citizens.S;
   panel = armyPanel(army, { flyTo, goTo: name => { const P = places.find(p => p.name === name); if (P) flyTo(P); }, cost: def => S.fmt(S.trainCost(def)), pay: def => S.payTraining(def), soldier: (u, man) => S.soldier(u, man), power: (def, exp) => S.unitPower(def, exp), recruitXp: () => S.recruitXp('atlantis'), treasury: () => S.fmt(S.treasury('atlantis').coins) });
   S.forces = () => army.units;
-  dash = dashboard(citizens, { army: () => army, showPerson: p => { showPerson(p); const P = p.x != null ? { x: p.x, z: p.z, r: 10, dist: 60 } : places.find(q => q.name === 'Odysseus\'s ship'); if (P) flyTo(P); } });
+  dash = dashboard(citizens, { grid, showSquare: c => { if (grid.layer < 0) $('gridbtn').click(); shownSquare = c; $('info').replaceChildren(squareCard(S, grid, c)); flyTo({ x: c.x, z: c.z, r: 50, dist: 260 }); }, army: () => army, showPerson: p => { showPerson(p); const P = p.x != null ? { x: p.x, z: p.z, r: 10, dist: 60 } : places.find(q => q.name === 'Odysseus\'s ship'); if (P) flyTo(P); } });
   $('econbtn').addEventListener('click', () => dash.toggle());
   for (const [id, key] of [['pursebtn', 'purses'], ['homebtn', 'homes']]) $(id).addEventListener('click', e => { citizens.show[key] = !citizens.show[key]; e.currentTarget.setAttribute('aria-pressed', String(citizens.show[key])); });
   $('trainbtn').addEventListener('click', () => panel.toggle());
+  $('gridbtn').addEventListener('click', e => {           // off, people, food prices, danger, open plots, off
+    const L = grid.cycle(), b = e.currentTarget; b.setAttribute('aria-pressed', String(!!L)); b.title = L ? `Showing: ${L.name}. Press for the next layer.` : 'Paint the map in 100 m squares: people, food prices, danger, open plots. Press again for the next layer.';
+    legend();
+  });
   $('loading').remove();
-  window.__atlantis = { cam, places, army, trade, setMode, walker, flyTo, scene, econ, creatures, work, citizens, S, dash, showPerson,
+  window.__atlantis = { cam, perf, renderer, lodStats, RING, grid, places, army, trade, setMode, walker, flyTo, scene, econ, creatures, work, citizens, S, dash, showPerson,
     find: n => { const p = picks.find(q => q.info.name === n); if (!p) return null; const c = p.box.getCenter(new THREE.Vector3()); return [c.x, c.y, c.z]; },
     look: (n, dist = 60, yaw = .6, pitch = .6) => { const c = window.__atlantis.find(n); if (c) Object.assign(cam, { tx: c[0], tz: c[2], dist, yaw, pitch }); return c; } };   // handy from the browser console
   window.__world = { picks: picks.length, trees: trees.length, markers: markers.length, units: army.units.length, kinds: [...new Set(markers.map(m => m.kind + (m.job ? ':' + m.job : '')))].join(' ') };
@@ -253,18 +264,23 @@ async function build() {
 $('walk').addEventListener('click', () => setMode(mode === 'walk' ? 'map' : 'walk', mode === 'map' ? { x: 0, z: 26 } : null));
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 const clock = new THREE.Clock(); let time = 0, hud = 0;
+function legend() {                                // the overlay's key: layer name, colour bar, both ends
+  const L = grid && grid.scale(); $('legend').hidden = !L; if (!L) return;
+  $('lgname').textContent = L.name; $('lgbar').style.background = `linear-gradient(90deg,${L.ramp.join(',')})`;
+  $('lglo').textContent = L.lo; $('lghi').textContent = L.hiText;
+}
 function treasury() {                               // the treasury line in the places panel
   const S = citizens.S, T = S.treasury('atlantis'), el = $('treasury'); if (!el) return;
   el.replaceChildren();
   const b = document.createElement('b'); b.textContent = `Treasury: ${S.fmt(T.coins, true)}`;
   const s = document.createElement('span'); s.textContent = `Day ${S.day + 1}. ${S.people.length} people. ${econ.treasury.last}`;
   el.append(b, s);
-  if (dash) dash.render();
-  if (shownPerson) showPerson(shownPerson); else if (shownPick != null && shownPick >= 0) { const box = $('info').querySelector('dl.kv'); if (box) box.replaceWith(buildingCard(S, S.byPick.get(shownPick))); }
+  if (dash) dash.render(); if (grid && grid.layer >= 0) legend();
+  if (shownSquare) $('info').replaceChildren(squareCard(S, grid, shownSquare)); else if (shownPerson) showPerson(shownPerson); else if (shownPick != null && shownPick >= 0) { const box = $('info').querySelector('dl.kv'); if (box) box.replaceWith(buildingCard(S, S.byPick.get(shownPick))); }
 }
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), .05); time += dt;
+  const dt = Math.min(clock.getDelta(), .05); time += dt; const t0 = performance.now();
   const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), kz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
   if (mode === 'walk') {
     const sp = (keys.ShiftLeft || keys.ShiftRight ? 9 : 3.5) * dt;
@@ -277,19 +293,25 @@ function frame() {
     if (keys.KeyR || keys.Equal) zoom(1 - dt * 1.5); if (keys.KeyF || keys.Minus) zoom(1 + dt * 1.5);
     if (goal) { const k = 1 - Math.exp(-dt * 3); cam.tx += (goal.tx - cam.tx) * k; cam.tz += (goal.tz - cam.tz) * k; cam.dist += (goal.dist - cam.dist) * k; if (Math.abs(goal.tx - cam.tx) < .5 && Math.abs(goal.tz - cam.tz) < .5) goal = null; }
   }
-  if (life) life(dt, time);
-  if (army) army.update(dt, time);
-  if (work) work(dt, time);
-  if (creatures) creatures(dt, time);
+  let tp = performance.now(); const lap = k => { const t = performance.now(); perf.parts[k] = (perf.parts[k] || 0) + (t - tp - (perf.parts[k] || 0)) * .1; tp = t; };
+  if (life) life(dt, time); lap('crowds');
+  if (army) army.update(dt, time); lap('army');
+  if (work) work(dt, time); lap('workers');
+  if (creatures) creatures(dt, time); lap('creatures');
   if (citizens) {
     if (follow && mode === 'map') { cam.tx += (follow.x - cam.tx) * Math.min(1, dt * 3); cam.tz += (follow.z - cam.tz) * Math.min(1, dt * 3); goal = null; }
     const fc = mode === 'walk' ? walker : { x: cam.tx, z: cam.tz };
-    citizens.update(dt, time, camera, fc);
-    if (trade) trade.update(dt, time, fc);
+    citizens.update(dt, time, camera, fc); lap('citizens');
+    if (trade) trade.update(dt, time, fc); lap('trade');
+    if (grid) grid.update(dt); lap('grid');
   }
-  if (econ) { econ(dt, time); if ((hud -= dt) < 0) { hud = 1; treasury(); } }
+  if (econ) { econ(dt, time); if ((hud -= dt) < 0) { hud = 1; treasury(); } } lap('economy');
   if (panel) panel.tick();
-  placeCamera(); if (places.length) labels(); if (citizens) citizens.labels(camera);
+  placeCamera(); updateLOD(camera); lap('detail'); if (places.length) labels(); if (citizens) citizens.labels(camera); lap('labels');
+  const t1 = performance.now();
   renderer.render(scene, camera);
+  const t2 = performance.now(), I = renderer.info.render;    // a running average of the frame's cost, for the console and the tests
+  perf.js += (t1 - t0 - perf.js) * .1; perf.gpu += (t2 - t1 - perf.gpu) * .1; perf.calls = I.calls; perf.tris = I.triangles;
 }
+const perf = { js: 0, gpu: 0, calls: 0, tris: 0, parts: {} };
 build().then(frame).catch(e => { status('Something went wrong while building the world: ' + e.message); console.error(e); });

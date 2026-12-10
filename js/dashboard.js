@@ -28,7 +28,7 @@ export function dashboard(C, opts = {}) {
   const isles = el('div', 'tabs isles'), tabs = el('div', 'tabs'), body = el('div', 'ebody');
   let isle = 'atlantis', tab = 'overview', msg = '';
   for (const [id, I] of Object.entries(S.islands)) { const b = el('button', null, I.name); b.dataset.i = id; b.addEventListener('click', () => { isle = id; render(); }); isles.append(b); }
-  for (const [k, lab] of [['overview', 'Overview'], ['prices', 'Prices'], ['jobs', 'Jobs'], ['people', 'People'], ['forces', 'Forces'], ['planner', 'Planner'], ['events', 'Events']]) { const b = el('button', null, lab); b.dataset.t = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tab = k; render(); }); tabs.append(b); }
+  for (const [k, lab] of [['overview', 'Overview'], ['prices', 'Prices'], ['jobs', 'Jobs'], ['people', 'People'], ['forces', 'Forces'], ['planner', 'Planner'], ['squares', 'Squares'], ['events', 'Events']]) { const b = el('button', null, lab); b.dataset.t = k; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tab = k; render(); }); tabs.append(b); }
   root.append(head, clock, speeds, isles, tabs, body); document.body.append(root);
 
   function render() {
@@ -37,7 +37,7 @@ export function dashboard(C, opts = {}) {
     for (const b of speeds.children) b.setAttribute('aria-pressed', String(+b.dataset.s === S.speed));
     for (const b of isles.children) b.setAttribute('aria-selected', String(b.dataset.i === isle));
     for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.t === tab));
-    const keep = body.scrollTop; body.replaceChildren(); ({ overview, prices, jobs, people, forces, planner, events })[tab](); body.scrollTop = keep;
+    const keep = body.scrollTop; body.replaceChildren(); ({ overview, prices, jobs, people, forces, planner, squares, events })[tab](); body.scrollTop = keep;
   }
   function overview() {
     const m = S.summary(isle), I = m.island, Tr = I.treasury, st = S.stats;
@@ -124,6 +124,21 @@ export function dashboard(C, opts = {}) {
     const bw = el('div', 'builds'); for (const [k, c] of Object.entries(SHIP_CLASSES)) { if (k === 'lembos') continue; const b = el('button', 'mini', `Buy a ${c.name.toLowerCase()} · ${fmt(c.cost * 400, true)}`); b.addEventListener('click', () => { msg = S.buyShip(null, k); render(); }); bw.append(b); } body.append(bw);
     body.append(el('h3', null, 'Who beats whom (attack bonus front / flank)'));
     const ks = Object.keys(ARCH); body.append(table(['Attacker \\ against', ...ks], ks.map(a => [ARCH[a], ...ks.map(d => { const [f, k] = COUNTER[a][d], t = v => v > 0 ? `+${v}` : `${v}`; return f === k ? t(f) : `${t(f)} / ${t(k)}`; })]), 'wide'));
+  }
+  function squares() {                                                   // the map in 100 m squares, for this island
+    const G = opts.grid; if (!G) return;
+    body.append(el('p', 'blurb', 'The map is kept in 100 m squares. Each one counts its own people, food on hand within a short walk, open plots and danger, recounted every two seconds. Press a square to fly there.'));
+    const go = c => { const b = el('button', 'mini', c.name); b.addEventListener('click', () => opts.showSquare?.(c)); return b; };
+    const where = c => c.near || G.zone(c).split(':')[0];
+    const sets = [['Busiest squares', 'people', c => [go(c), where(c), `${c.people} people`, `${c.residents} live here`]],
+      ['Dearest food', 'food', c => [go(c), where(c), `${c.price.toFixed(2)}×`, `${c.days.toFixed(1)} days of food`]],
+      ['Most dangerous', 'danger', c => [go(c), where(c), `${c.danger} of 100`, [...new Set(c.threats)].join(', ')]],
+      ['Most open plots', 'plots', c => [go(c), where(c), `${c.free} plots`, `from ${fmt(c.cheapest, true)}`]]];
+    for (const [title, key, row] of sets) {
+      const list = G.rank(isle, key); body.append(el('h3', null, title));
+      if (!list.length) { body.append(el('p', 'role', 'None on this island.')); continue; }
+      body.append(table(['Square', 'Near', '', ''], list.map(row), 'wide'));
+    }
   }
   function planner() {
     const R = S.ratios(isle), I = S.islands[isle];
@@ -217,6 +232,24 @@ export function personCard(S, p, { follow } = {}) {
 }
 
 // ---------- what a click on a building adds ----------
+// One 100 m square of the map: who is there, food on hand nearby and its price, open plots, and what threatens it.
+export function squareCard(S, G, c) {
+  const f = document.createDocumentFragment();
+  f.append(el('h2', null, `Square ${c.name}`), el('p', null, `${G.zone(c)}${c.near ? `. By ${c.near}` : ''}.`));
+  const dl = el('dl', 'kv'); const kv = (k, v) => { dl.append(el('dt', null, k)); dl.append(el('dd', null, v)); };
+  kv('People here now', `${c.people}`);
+  if (c.homes.length) kv('Live here', `${c.residents} people in ${c.homes.length} home${c.homes.length > 1 ? 's' : ''}`);
+  if (c.places.length) { const names = [...new Set(c.places.map(L => L.title))]; kv('Places', `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}`); }
+  if (c.residents || c.food) {
+    kv('Food nearby', c.days >= 99 ? 'Food is kept here, but nobody nearby needs it' : `${c.days.toFixed(1)} days on hand within a short walk (2 is normal)`);
+    const p = c.price; kv('Food price here', Math.abs(p - 1) < .05 ? 'About the island price' : `${p.toFixed(2)}× the island price, ${p > 1 ? 'dearer: little food on hand' : 'cheaper: plenty on hand'}`);
+  }
+  kv('Open plots', c.free ? `${c.free} for sale, from ${fmt(c.cheapest, true)}` : c.plots.length ? 'All taken' : 'None');
+  kv('Danger', c.danger ? `${c.danger} of 100, from ${[...new Set(c.threats)].join(', ') || 'threats further off'}` : 'Safe');
+  kv('Land', c.land >= .99 ? 'All land' : c.land ? `${Math.round(c.land * 100)}% land, the rest water` : 'Open water');
+  f.append(dl); return f;
+}
+
 export function buildingCard(S, e) {
   const f = document.createDocumentFragment(); if (!e) return f;
   const dl = el('dl', 'kv'); const kv = (k, v) => { dl.append(el('dt', null, k)); const d = el('dd'); if (v instanceof Node) d.append(v); else d.textContent = v; dl.append(d); };

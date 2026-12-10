@@ -1,6 +1,7 @@
 // harbor.js: waterfront buildings (warehouses, bazaar), the harbour works (quay, piers, moles, lighthouse,
 // cranes), the round war harbour, and ship models.
-import { THREE, M, TX, rnd, pick, box, cyl, roof, column, colonnade, steps, bld, lot, tree, mk, G, marker } from '../kit.js';
+import { THREE, M, TX, rnd, pick, box, cyl, roof, column, colonnade, steps, bld, lot, tree, mk, G, marker, mergeGeos } from '../kit.js';
+import { compact, trackMoving } from '../lod.js';
 import * as DT from './details.js';
 import { courtRing } from './roman.js';
 import { goods } from './civic.js';
@@ -194,7 +195,7 @@ function makeBoat() {
   for (const sd of [-1, 1]) { const o = mk(s, G.box, M.wood, -1.6, .85, sd * 1.5, .08, .08, 2.6); o.rotation.x = sd * .35; }
   mk(s, G.box, M.hay, 1.8, .7, .3, .6, .35, .6); for (let k = 0; k < 3; k++) mk(s, G.sph, M.sky, 1.6 + k * .2, 1.05, .3, .14, .06, .07);
   s.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return s;
+  return trackMoving(compact(s, mergeGeos), 1100);       // one mesh per material, drawn within 1.1 km
 }
 export function makeShip(type = 'merchant') {
   if (type === 'boat') return makeBoat();
@@ -230,5 +231,5 @@ export function makeShip(type = 'merchant') {
     for (let i = 0; i < 6; i++) { mk(s, G.col, M.amphora, -3 + i * 1.1, H - .5, (rnd() - .5) * 2, .25, .8, .25); }
   }
   s.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return s;
+  return trackMoving(compact(s, mergeGeos), 2400);       // ships stay in sight across the whole map
 }

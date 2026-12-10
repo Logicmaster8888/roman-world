@@ -2,11 +2,13 @@
 // country roads to work, the market, the baths or the theatre, and go home again at dusk. Children play in the street outside.
 // It also builds new houses and farms on open plots when the planner adds them, sails the merchant fleet,
 // draws gold labels over people and houses, and finds the person under the mouse.
-import { THREE, rnd, pick, M, G, mk } from './kit.js';
+import { THREE, rnd, pick, M, G, mk, mergeGeos } from './kit.js';
 import { createSociety, DAY, fmt } from './society.js';
 import { occupied, field, slope, inSettlement } from './terrain.js';
 import { makeShip } from './buildings/harbor.js';
+import { upload } from './army.js';
 import { goodColor } from './trade.js';
+import { nearView, liveTiles } from './lod.js';
 
 const o3 = new THREE.Object3D(), col = new THREE.Color();
 const TUNIC = { rich: [0xf6f3ec, 0xf2efe6, 0xe9e4d8], mid: [0xd8c9a0, 0x5c6f8f, 0x7b8a4a, 0xc79a4a, 0x4f7f7a, 0xb08850], poor: [0x9c8a6a, 0x8a7a5a, 0xa8946c, 0x7a6a50, 0x9c4a2f] };
@@ -231,7 +233,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
   const shown = [];
 
   // new houses and farms on open plots
-  const builtMeshes = new Map();
+  const builtMeshes = new Map(), live = liveTiles(scene, mergeGeos);
   const hip = (g, w, d, y, h, mat = M.roofA) => { const r = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, .5, 0), mat); r.position.y = y; r.scale.set(w * 1.08, h, d * 1.08); g.add(r); };
   const DRAW = {
     house: g => { mk(g, G.box, M.plaster, 0, 0, 0, 7, 3.4, 6); hip(g, 7, 6, 3.4, 1.6); mk(g, G.box, M.dark, 0, 0, 3.02, 1.1, 2.1, .06); },
@@ -248,7 +250,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
     const g = new THREE.Group(), y = H(Hm.x, Hm.z) - .2; g.position.set(Hm.x, y, Hm.z);
     (DRAW[kind] || DRAW.workshop)(g);
     g.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-    scene.add(g); builtMeshes.set(Hm, g);
+    live.add(Hm, g); builtMeshes.set(Hm, g);                              // merged into its 200 m tile with the other new houses
     const box = new THREE.Box3().setFromObject(g), idx = picks.length, L = Hm.place || null;
     const desc = { house: 'A new house raised on an open plot.', farm: 'A new farm cleared on open land: a farmhouse, a fence and rows of crops.', bakery: 'A new bakery with its domed oven, built as the town grew.', workshop: 'A new workshop with a shop counter under an awning.', inn: 'A new inn (caupona) with rooms upstairs and a bar below.', warehouse: 'A new warehouse (horrea) for grain, oil and wine.', baths: 'New public baths (balnea), paid for by the city.', temple: 'A new temple, paid for by the city.' }[kind] || 'A new building on an open plot.';
     picks.push({ box, info: { name: L ? L.title : Hm.name, desc }, town: 'New plots' });
@@ -259,7 +261,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
   S.arrivals?.(true);
   // open farmland with no farm on it gets one: a family clears the plot, builds a farmhouse and sows it
   for (const [id, n] of [['atlantis', 6], ['crete', 3]]) for (let k = 0; k < n; k++) S.adjust?.('farms', 1, id);
-  S.onRemove = Hm => { const g = builtMeshes.get(Hm); if (g) { scene.remove(g); builtMeshes.delete(Hm); } if (Hm.pick >= 0 && picks[Hm.pick]) picks[Hm.pick].box.makeEmpty(); };
+  S.onRemove = Hm => { const g = builtMeshes.get(Hm); if (g) { live.remove(Hm); builtMeshes.delete(Hm); } if (Hm.pick >= 0 && picks[Hm.pick]) picks[Hm.pick].box.makeEmpty(); };
 
   // the merchant fleet on the sea lane, as many ships as the planner says
   const fleet = [], lane = (W.lanes || [])[0];
@@ -301,7 +303,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
   function update(dt, time, camera, focus) {
     const sdt = dt * S.speed; S.tick(sdt); acc += sdt;
     if (S.speed > 0 && acc > DAY / 400) { const n = Math.floor(acc / (DAY / 400)); acc -= n * DAY / 400; if (S.t > .4 && S.t < .75 && rnd() < .02 * n) S.bout(); }
-    const fx = focus.x, fz = focus.z, far2 = 650 * 650, seen = Math.min(650, Math.max(160, (camera.position?.y || 200) * 2.4)), seen2 = seen * seen;   // out of sight, people walk the long way faster
+    const fx = focus.x, fz = focus.z, seen = Math.min(650, Math.max(160, (camera.position?.y || 200) * 2.4)), seen2 = seen * seen;   // out of sight, people walk the long way faster
     shown.length = 0;
     for (const p of people) {
       if (p.sp === undefined) init(p);                                   // born or arrived since the last frame
@@ -316,7 +318,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
         }
       }
       if (p.inside || p.state === 'captive') continue;
-      const dx = p.x - fx, dz = p.z - fz; if (dx * dx + dz * dz > far2 || shown.length >= CAP) continue;
+      if (!nearView(p.x, p.y ?? 0, p.z) || shown.length >= CAP) continue;   // only people inside the camera's people ring are drawn
       shown.push(p);
     }
     // draw
@@ -331,7 +333,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
       else o3.scale.setScalar(0), o3.updateMatrix();
       basket.setMatrixAt(i, o3.matrix); basket.setColorAt(i, col.set(goodColor(p.carry)));
     }
-    for (const m of [body, head, basket]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of [body, head, basket]) { m.count = n; upload(m, n); }
     // the merchant fleet
     if (lanePts) { const Lw = laneAcc[laneAcc.length - 1]; for (const f of fleet) {
       if (f.wait > 0) f.wait -= sdt; else { f.d += f.dir * 7 * sdt; if (f.d >= Lw || f.d <= 0) { f.d = Math.max(0, Math.min(Lw, f.d)); f.dir *= -1; f.wait = 20; } }
