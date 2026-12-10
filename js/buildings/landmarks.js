@@ -368,9 +368,11 @@ export function marcellus(p, L, S) {
   const R = S.r - 3, r0 = 9, a0 = Math.PI / 2, a1 = Math.PI * 1.5, n = 27, da = (a1 - a0) / n;
   // seating inside: a stepped half-bowl from the orchestra up to the top of the arcades
   const prof = [[r0, 0], [r0, .5]]; let y = .5;
-  for (let r = r0; r < R - 4; r += .8) { prof.push([r, y + .45], [r + .8, y + .45]); y += .45; }
+  const rows = [];
+  for (let r = r0; r < R - 4; r += .8) { prof.push([r, y + .45], [r + .8, y + .45]); rows.push({ r: r + .4, y: y + .45 }); y += .45; }
   prof.push([R - 3.2, y], [R - 3.2, 17.5], [R - 1.6, 17.5]);
   lathe(g, M.stone, 0, 0, 0, prof, a0, a1, 48);
+  marker(g, 0, 0, { kind: 'theatre', rows: rows.filter((_, k) => k % 2 === 0), a0: a0 + .06, a1: a1 - .06, r0, stage: [0, 3, 1.4] });   // seats for the audience
   // outer facade: 3 storeys. Doric arcade, Ionic arcade, then a solid attic with pilasters
   const levels = [[0, 7.2, doric, .45], [7.2, 6.6, ionic, .4], [13.8, 4.6, null, 0]];
   for (const [y0, h, C, cr] of levels) {

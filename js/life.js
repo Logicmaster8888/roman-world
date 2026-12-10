@@ -31,7 +31,7 @@ export function createLife(scene, W, H, ground, markers, roads) {
   // ---- crowds at markets, squares and the theatre ----
   for (const m of markers.filter(m => m.kind === 'crowd')) for (let k = 0; k < m.n; k++) {
     const r = Math.sqrt(rnd()) * m.r, an = rnd() * 6.28;
-    people.push({ kind: 'idle', cx: m.x, cz: m.z, cy: m.y, r: m.r, x: m.x + Math.cos(an) * r, z: m.z + Math.sin(an) * r, tx: m.x, tz: m.z, wait: rnd() * 5, sp: .5 + rnd() * .5, ph: rnd() * 6, sit: m.sit });
+    people.push({ kind: 'idle', m, cx: m.x, cz: m.z, cy: m.y, r: m.r, x: m.x + Math.cos(an) * r, z: m.z + Math.sin(an) * r, tx: m.x, tz: m.z, wait: rnd() * 5, sp: .5 + rnd() * .5, ph: rnd() * 6, sit: m.sit });
   }
   // ---- soldiers: drilling cohorts at the camp, and a column marching the west road ----
   const cohorts = [];
@@ -96,6 +96,7 @@ export function createLife(scene, W, H, ground, markers, roads) {
       } else {
         if (a.wait > 0) a.wait -= dt; else if (step(a, a.tx, a.tz, dt)) { a.wait = 2 + rnd() * 8; const r = Math.sqrt(rnd()) * a.r, an = rnd() * 6.28; a.tx = a.cx + Math.cos(an) * r; a.tz = a.cz + Math.sin(an) * r; }
         x = a.x; z = a.z; y = a.cy + .14;
+        if (a.m.claimed) { place(pb, i, x, -500, z, 0, 0); place(ph, i, x, -500, z, 0, 0); return; }   // real visitors stand here now
       }
       const moving = a.kind === 'walk' || a.wait <= 0, bob = moving ? Math.abs(Math.sin(time * 7 + a.ph)) * .06 : 0;
       place(pb, i, x, y + bob, z, a.ry || 0, a.sit ? .8 : 1); place(ph, i, x, y + bob, z, a.ry || 0, a.sit ? .8 : 1);

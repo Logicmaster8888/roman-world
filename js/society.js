@@ -10,6 +10,7 @@
 //   Enslaved people save a peculium and can buy their freedom, paying the 5% freedom tax (vicesima libertatis).
 // citizens.js moves and draws the people; this file decides what they do and keeps the books.
 import { rnd, pick } from './kit.js';
+import { farms as farmRings, wholeField } from './terrain.js';
 import { ITEM, itemStats, isWeapon, isArmour, BODY, BEAST_STATS, xpRank, power, battle, autoresolve, RANKS, POWER, COSTM, MAXRANK, OUTPUT, TOOL, UPKEEP, ELASTIC, rankName, tierOf, CLASSES, DIFFICULTY, SHIP_CLASSES, shipPower, payGrade } from './stats.js';
 export { RANKS, rankName } from './stats.js';
 
@@ -44,17 +45,23 @@ export const GOODS = {
   lavaBlades: g('Lava-forged blades', 'blade', 3200), building: g('Building work', 'day of work', 64),
   jewellery: g('Gold jewellery', 'piece', 1200), signets: g('Signet rings', 'ring', 400), glass: g('Glassware', 'cup', 12), purple: g('Purple-dyed cloth', 'bolt', 640),
   sheep: g('Sheep', 'head', 160, { animal: true }), pigs: g('Pigs', 'head', 200, { animal: true }), cattle: g('Oxen', 'head', 1600, { animal: true }), goats: g('Goats', 'head', 120, { animal: true }),
-  chickens: g('Chickens', 'bird', 6, { animal: true }), horses: g('Horses', 'head', 3200, { animal: true }),
+  chickens: g('Chickens', 'bird', 6, { animal: true }), horses: g('Horses', 'head', 3200, { animal: true }), mules: g('Mules', 'head', 1400, { animal: true }), tack: g('Saddle and bridle', 'set', 180),
+  grapes: g('Grapes', 'basket', 1), olives: g('Olives', 'jar', 2, { food: true }), salt: g('Salt', 'modius', 4), honey: g('Honey', 'jar', 8, { food: true }), wax: g('Beeswax', 'cake', 10),
+  rope: g('Rope', 'coil', 12), tiles: g('Roof tiles', 'stack', 8), bronzeware: g('Bronze lamps and pots', 'piece', 80), herbs: g('Herbs', 'bunch', 2), water: g('Water (from the fountains)', 'jar', .25),
+  papyrus: g('Papyrus (from Egypt)', 'roll', 16, { import: true }), incense: g('Incense (from Arabia)', 'pound', 40, { import: true }), scrolls: g('Books (scrolls)', 'scroll', 120),
+  votives: g('Votive figurines', 'figure', 3), garlands: g('Flower garlands', 'garland', 1), charms: g('Charms and amulets', 'charm', 8), crystals: g('Crystals', 'stone', 400),
   dogs: g('Hounds', 'dog', 80, { animal: true }), cats: g('Cats', 'cat', 24, { animal: true }), wolves: g('Wolves (for the arena hunts)', 'wolf', 400, { animal: true }),
 };
 const FOODS = ['bread', 'fruit', 'veg', 'eggs', 'fish', 'meat', 'cheese'];
 // services: paid on the spot, nothing kept. They have prices that move with supply (staffed posts) and demand (customers) like goods.
 // Tickets: what a public place charges at the door (0 = free tokens paid by the sponsor of the games).
-export const SERVICES = { bath: { name: 'a bath', price: .25, hp: 4 }, haircut: { name: 'a shave', price: 2, hp: 0 }, doctor: { name: 'a doctor', price: 32, hp: 35 }, lesson: { name: 'a lesson', price: 8, hp: 0 }, prayer: { name: 'an offering', price: 2, hp: 1 }, laundry: { name: 'washing at the fullery', price: 4, hp: 0 }, massage: { name: 'a massage', price: 2, hp: 3 } };
+export const SERVICES = { bath: { name: 'a bath', price: .25, hp: 4 }, haircut: { name: 'a shave', price: 2, hp: 0 }, doctor: { name: 'a doctor', price: 32, hp: 35 }, lesson: { name: 'a lesson', price: 8, hp: 0 }, prayer: { name: 'an offering', price: 2, hp: 1 }, laundry: { name: 'washing at the fullery', price: 4, hp: 0 }, massage: { name: 'a massage', price: 2, hp: 3 },
+  escort: { name: 'an armed escort', price: 16, hp: 0 }, writing: { name: 'a letter or contract written', price: 4, hp: 0 }, counsel: { name: 'legal advice', price: 32, hp: 0 }, storage: { name: 'storage in a warehouse', price: 4, hp: 0 },
+  repair: { name: 'repairs to a boat', price: 24, hp: 0 }, exchange: { name: 'money changing', price: 1, hp: 0 }, training: { name: 'a session at the gymnasium', price: 2, hp: 3 }, horoscope: { name: 'a horoscope', price: 8, hp: 0 } };
 for (const [k, v] of Object.entries(SERVICES)) GOODS['svc_' + k] = { name: v.name[0].toUpperCase() + v.name.slice(1).replace(/^An? /, '').replace(/^A /, ''), unit: 'visit', base: v.price, svc: k };
 // every good is Common (staples), Uncommon or Rare: it decides how sharply its price answers supply and demand
-const UNCOMMON = ['meat', 'garum', 'clothes', 'leather', 'iron', 'bronze', 'copperOre', 'silverOre', 'weapons', 'shields', 'helmets', 'tools', 'glass', 'sheep', 'pigs', 'goats', 'dogs', 'cats', 'vases', 'rice', 'marble', 'cheese', 'svc_doctor', 'svc_lesson', 'svc_massage', 'svc_bath'];
-const RARE = ['armour', 'lavaBlades', 'jewellery', 'signets', 'purple', 'statues', 'paintings', 'perfume', 'potions', 'horses', 'cattle', 'wolves', 'goldOre'];
+const UNCOMMON = ['mules', 'tack', 'meat', 'garum', 'clothes', 'leather', 'iron', 'bronze', 'copperOre', 'silverOre', 'weapons', 'shields', 'helmets', 'tools', 'glass', 'sheep', 'pigs', 'goats', 'dogs', 'cats', 'vases', 'rice', 'marble', 'cheese', 'svc_doctor', 'svc_lesson', 'svc_massage', 'svc_bath', 'honey', 'wax', 'bronzeware', 'scrolls', 'incense', 'papyrus', 'charms', 'svc_counsel', 'svc_escort', 'svc_horoscope', 'svc_repair'];
+const RARE = ['armour', 'lavaBlades', 'jewellery', 'signets', 'purple', 'statues', 'paintings', 'perfume', 'potions', 'horses', 'cattle', 'wolves', 'goldOre', 'crystals'];
 for (const [k, G] of Object.entries(GOODS)) G.t = RARE.includes(k) ? 2 : UNCOMMON.includes(k) ? 1 : 0;
 
 // ---------- weapons and armour: their stat lines live in stats.js ----------
@@ -88,17 +95,17 @@ export const worth = (it, r = 0) => (GOODS[it]?.base ?? ITEMS[it] ?? itemBase(it
 //   retail: bought from the market and sold on; service: sold on the spot; ticket: asses at the door; herd: animals a farm keeps
 const P = (o) => ({ staff: 2, wage: 16, out: {}, in: {}, sells: [], ...o });
 const SHOPS = {
-  baker: P({ trade: 'baker', title: 'Bakery (pistrinum)', staff: 3, wage: 18, out: { bread: 130 }, in: { grain: .1 }, sells: ['bread'] }),
+  baker: P({ trade: 'baker', title: 'Bakery (pistrinum)', staff: 3, wage: 18, out: { bread: 220 }, in: { grain: .1 }, sells: ['bread'] }),
   greengrocer: P({ trade: 'greengrocer', title: 'Greengrocer', staff: 1, retail: ['fruit', 'veg'], sells: ['fruit', 'veg'] }),
   butcher: P({ trade: 'butcher', title: 'Butcher (lanius)', staff: 2, wage: 18, out: { meat: 30 }, in: { pigs: .02, sheep: .01 }, sells: ['meat'] }),
-  fishmonger: P({ trade: 'fishmonger', title: 'Fishmonger', staff: 1, retail: ['fish', 'garum'], sells: ['fish', 'garum'] }),
+  fishmonger: P({ trade: 'fishmonger', title: 'Fishmonger', staff: 1, retail: ['fish', 'garum', 'salt'], sells: ['fish', 'garum', 'salt'] }),
   cheesemonger: P({ trade: 'cheesemonger', title: 'Cheese shop', staff: 1, retail: ['cheese'], sells: ['cheese'] }),
   poulterer: P({ trade: 'poulterer', title: 'Poultry and eggs', staff: 1, retail: ['eggs', 'chickens'], sells: ['eggs', 'chickens'] }),
   grainSeller: P({ trade: 'grain dealer', title: 'Grain dealer (frumentarius)', staff: 1, retail: ['grain', 'barley', 'corn', 'rice'], sells: ['grain', 'barley', 'corn', 'rice'] }),
   potter: P({ trade: 'potter', title: 'Potter', staff: 2, out: { pottery: 14 }, sells: ['pottery'] }),
   vasePainter: P({ trade: 'vase painter', title: 'Vase painter', staff: 1, wage: 20, out: { vases: 1 }, in: { pottery: 1 }, sells: ['vases'] }),
   sculptor: P({ trade: 'sculptor', title: 'Sculptor\'s workshop', staff: 2, wage: 28, out: { statues: .06 }, in: { marble: 2 }, sells: ['statues'] }),
-  painter: P({ trade: 'painter', title: 'Painter\'s studio (pictor)', staff: 1, wage: 24, out: { paintings: .3 }, in: { oil: .5 }, sells: ['paintings'] }),
+  painter: P({ trade: 'painter', title: 'Painter\'s studio (pictor)', staff: 1, wage: 24, out: { paintings: .3 }, in: { oil: .3, wax: .3 }, sells: ['paintings'] }),
   cobbler: P({ trade: 'cobbler', title: 'Cobbler (sutor)', staff: 1, wage: 20, out: { shoes: 3 }, in: { leather: .5 }, sells: ['shoes'] }),
   weaver: P({ trade: 'weaver', title: 'Weaver', staff: 2, out: { cloth: 1 }, in: { wool: 3 }, sells: ['cloth'] }),
   tailor: P({ trade: 'tailor', title: 'Tailor (vestiarius)', staff: 1, wage: 20, out: { clothes: 1 }, in: { cloth: .5 }, sells: ['clothes'] }),
@@ -113,29 +120,61 @@ const SHOPS = {
   glassblower: P({ trade: 'glassblower (vitrarius)', title: 'Glassblower (vitrarius)', staff: 2, wage: 22, out: { glass: 6 }, in: { charcoal: .5 }, sells: ['glass'] }),
   fuller: P({ trade: 'fuller (fullo)', title: 'Fullery (fullonica)', staff: 2, wage: 16, service: 'laundry' }),
   dyer: P({ trade: 'dyer (tinctor)', title: 'Dyer (tinctor)', staff: 2, wage: 20, out: { purple: .5 }, in: { cloth: 1 }, sells: ['purple'] }),
-  builders: P({ trade: 'builder', title: 'Builders\' yard', staff: 5, wage: 20, out: { building: 1 }, in: { timber: .3, marble: .1 }, roles: [['stonemason (lapidarius)', 1, 22], ['bricklayer (structor)', 1, 18], ['carpenter (faber tignarius)', 1, 20], ['fresco painter (pictor)', 1, 24], ['mosaicist (musivarius)', 1, 26]] }),
+  builders: P({ trade: 'builder', title: 'Builders\' yard', staff: 5, wage: 20, out: { building: 1 }, in: { timber: .3, marble: .1, tiles: .3 }, roles: [['stonemason (lapidarius)', 1, 22], ['bricklayer (structor)', 1, 18], ['carpenter (faber tignarius)', 1, 20], ['fresco painter (pictor)', 1, 24], ['mosaicist (musivarius)', 1, 26]] }),
   banker: P({ trade: 'banker (argentarius)', title: 'Banker\'s table (argentaria)', staff: 1, wage: 40, bank: true, note: 'Bankers tested coins, changed foreign money, took deposits and lent to ship owners at high interest, because a lost ship meant a lost loan.' }),
 };
 const SHOP_KINDS = Object.keys(SHOPS);
 // how often each kind turns up in a row of shops (tabernae): bakers and greengrocers everywhere, banks and gem engravers rare
 const SHOP_MIX = ['baker', 'baker', 'baker', 'baker', 'greengrocer', 'greengrocer', 'greengrocer', 'butcher', 'fishmonger', 'cheesemonger', 'poulterer', 'grainSeller', 'wineshop', 'wineshop', 'potter', 'cobbler', 'weaver', 'tailor', 'barber', 'perfumer', 'doctor', 'teacher', 'animalDealer', 'goldsmith', 'glassblower', 'fuller', 'dyer', 'banker', 'builders', 'vasePainter', 'sculptor', 'painter', 'gemEngraver'];
 const COOK = P({ trade: 'cook', title: 'Cookshop', staff: 2, wage: 18, out: { meal: 40 }, in: { bread: .2, veg: .2, meat: .05, fish: .05 }, sells: ['meal', 'wine'], retailToo: ['wine'] });
-const MARKET = P({ trade: 'merchant', market: true, staff: 3, wage: 20, sells: [...FOODS, 'oil', 'wine', 'garum', 'pottery', 'cloth', 'shoes', 'grain', 'barley', 'corn', 'rice'] });
+const MARKET = P({ trade: 'merchant', market: true, staff: 3, wage: 20, sells: [...FOODS, 'oil', 'wine', 'garum', 'pottery', 'cloth', 'shoes', 'grain', 'barley', 'corn', 'rice', 'olives', 'honey', 'salt', 'herbs', 'garlands'] });
 const GUARD = P({ trade: 'guard', staff: 2, wage: 16, public: true, guard: true });
 const KEEP = (trade, o = {}) => P({ trade, staff: 1, wage: 12, public: true, ...o });
 // every building name is matched here, top first. mon = a monument: no posts, kept by the city.
 const TYPES = [
+  // the countryside workplaces (industry.js): each buys its inputs at the market and sells what it makes
+  [/^Winery$|^Olive farm$|^Wizards' quarter$|^Raiders' camp$|^Frontier fort$|^Archanes$|^Terraces$|^Forge of Vulcan$|^Salt store$|^Honey house$|^Dyer's shed$|^Miners' camp$/, { mon: true }],
+  [/^Vineyard$/, P({ trade: 'vine dresser', staff: 4, wage: 14, out: { grapes: 40 }, outdoor: true, farm: true, sells: ['grapes'], uses: { tools: .02 } })],
+  [/^Press house$/, P({ trade: 'vintner', title: 'Press house (torcularium)', staff: 3, wage: 16, out: { wine: 40 }, in: { grapes: .5 }, sells: ['wine'], uses: { pottery: .3 } })],
+  [/^Wine cellar$/, P({ trade: 'wine merchant', staff: 1, wage: 18, retail: ['wine'], sells: ['wine'] })],
+  [/^Olive grove$/, P({ trade: 'olive picker', staff: 3, wage: 14, out: { olives: 30 }, outdoor: true, farm: true, sells: ['olives'], uses: { tools: .02 } })],
+  [/^Olive press$/, P({ trade: 'oil presser', staff: 2, wage: 16, out: { oil: 30 }, in: { olives: .8 }, sells: ['oil'], uses: { rope: .05 } })],
+  [/^Oil store$/, P({ trade: 'oil merchant', staff: 1, wage: 18, retail: ['oil', 'olives'], sells: ['oil', 'olives'] })],
+  [/^Lava forge hall$/, P({ trade: 'lava smith', staff: 3, wage: 32, out: { lavaBlades: .15, weapons: .6 }, in: { iron: 1.5 }, sells: ['lavaBlades', 'weapons'], onsite: true })],
+  [/^Stonemasons' yard$/, P({ trade: 'stonemason', title: 'Stonemasons\' yard (officina lapidaria)', staff: 4, wage: 22, out: { building: 1.2 }, in: { marble: .25 }, sells: ['building'], outdoor: true, roles: [['stonemason (lapidarius)', 3, 22], ['sculptor (marmorarius)', 1, 28]] })],
+  [/^Potters' kilns$/, P({ trade: 'potter', title: 'Potters\' kilns (figlina)', staff: 4, wage: 16, out: { pottery: 14, tiles: 5 }, in: { charcoal: .1 }, sells: ['pottery', 'tiles'], outdoor: true, roles: [['potter (figulus)', 3, 16], ['tile maker', 1, 14]] })],
+  [/^Glassworks$/, P({ trade: 'glassblower (vitrarius)', title: 'Glassworks (officina vitraria)', staff: 3, wage: 22, out: { glass: 6 }, in: { charcoal: .5 }, sells: ['glass'] })],
+  [/^Dye works$/, P({ trade: 'dyer (tinctor)', title: 'Purple dye works', staff: 4, wage: 20, out: { purple: .5 }, in: { cloth: 1, salt: .3 }, sells: ['purple'], outdoor: true, onsite: true })],
+  [/^Salt pans$/, P({ trade: 'salt maker (salinator)', staff: 4, wage: 14, out: { salt: 20 }, outdoor: true, onsite: true, sells: ['salt'], uses: { tools: .02 } })],
+  [/^Ropewalk$/, P({ trade: 'rope maker', staff: 4, wage: 16, out: { rope: 5 }, outdoor: true, sells: ['rope'], uses: { tools: .02 } })],
+  [/^Apiary$/, P({ trade: 'beekeeper (apiarius)', staff: 2, wage: 14, out: { honey: 6, wax: 1.5 }, outdoor: true, farm: true, sells: ['honey', 'wax'], uses: { pottery: .2 } })],
+  [/^Bronze foundry$/, P({ trade: 'bronze caster', staff: 3, wage: 26, out: { bronzeware: 1 }, in: { bronze: .5, charcoal: 1 }, sells: ['bronzeware'] })],
+  [/^Fullery$/, P({ trade: 'fuller (fullo)', title: 'Fullery (fullonica)', staff: 4, wage: 16, service: 'laundry', uses: { water: 4, salt: .2 } })],
+  [/^Horse market$|^Auction block$/, P({ trade: 'horse dealer', staff: 2, wage: 30, retail: ['horses', 'mules', 'tack'], sells: ['horses', 'mules', 'tack'], uses: { barley: 1 }, outdoor: true })],
+  [/^Saddler$/, P({ trade: 'saddler', staff: 2, wage: 22, out: { tack: .5 }, in: { leather: 1.5 }, sells: ['tack'] })],
+  [/^Mule pen$|^Dealer's stable$/, P({ trade: 'groom', staff: 1, wage: 12, retail: ['mules'], sells: ['mules'], uses: { barley: .5 }, outdoor: true })],
+  [/^Loot pile$/, P({ trade: 'fence', staff: 1, black: true, raider: true, retail: ['bread', 'wine'], sells: ['bread', 'wine'] })],
+  [/^Fort tower$/, P({ trade: 'guard', staff: 2, wage: 16, public: true, guard: true, fort: true })],
+  [/^Fort barracks$|^Fort headquarters$/, P({ trade: 'soldier', staff: 4, wage: 18, public: true, guard: true, fort: true, service: 'escort', uses: { bread: 2, weapons: .01 } })],
+  [/^Library of the magi$/, P({ trade: 'librarian of the magi', staff: 2, wage: 24, out: { scrolls: .3 }, in: { papyrus: 2 }, sells: ['scrolls'], ticket: 1, leisure: true, roles: [['librarian of the magi', 1, 24], ['copyist (librarius)', 1, 18]] })],
+  [/^Potion shop$/, P({ trade: 'potion seller', staff: 1, wage: 20, out: { potions: 2 }, in: { herbs: 1, honey: .2 }, sells: ['potions'] })],
+  [/^Herb garden$/, P({ trade: 'herbalist', staff: 2, wage: 14, out: { herbs: 8, veg: 3, fruit: 2 }, outdoor: true, farm: true, sells: ['herbs'] })],
+  [/^Star tower$/, P({ trade: 'astrologer', staff: 1, wage: 28, service: 'horoscope', uses: { papyrus: .1, oil: .2 }, leisure: true, ticket: .5 })],
+  [/^Crystal grotto$/, P({ trade: 'crystal cutter', staff: 1, wage: 24, out: { crystals: .05 }, sells: ['crystals'], onsite: true, uses: { tools: .02 } })],
+  [/^Wizards' market$|^Witches' market$|^Village market$/, MARKET],
+  [/^Bakery$/, SHOPS.baker],
+  [/^Potter's workshop$/, SHOPS.potter],
+  [/^Village shrine$/, P({ trade: 'priest', staff: 1, wage: 14, public: true, service: 'prayer', leisure: true })],
   [/^Popina$|^Thermopolium$|^Kapelion$|^Beach taverna$|^Mountain inn$/, { ...COOK, title: null }],
   [/^Pirates' tavern$/, { ...COOK, title: null, pirate: true }],
   [/^Macellum$|^Bazaar$|^Agora$|^Harbour market$|^Trajan's Market$|^Forum$|^Animal market$/, MARKET],
   [/^Fish stall$/, P({ trade: 'fishmonger', staff: 1, retail: ['fish'], sells: ['fish'] })],
-  [/^Salting vats$|^Smokehouse$/, P({ trade: 'fish salter', staff: 2, out: { garum: 4 }, in: { fish: 2 }, onsite: true })],
+  [/^Salting vats$|^Smokehouse$/, P({ trade: 'fish salter', staff: 2, out: { garum: 4 }, in: { fish: 2, salt: .4 }, onsite: true })],
   [/^Gutting tables$|^Net racks$/, P({ trade: 'fisher', staff: 2, out: { fish: 10 }, outdoor: true, onsite: true })],
   [/^Blacksmith$/, P({ trade: 'smith', staff: 4, wage: 24, out: { tools: 1, weapons: .5, shields: .4 }, in: { iron: .6, charcoal: 2 }, sells: ['tools', 'weapons', 'shields'] })],
   [/^Armorer$/, P({ trade: 'armourer', staff: 2, wage: 28, out: { armour: .2, helmets: .4 }, in: { iron: 2, bronze: 1, leather: 1 }, sells: ['armour', 'helmets'] })],
   [/^Leather works$/, P({ trade: 'tanner', staff: 3, out: { leather: 4 }, in: { hides: 1 } })],
   [/^Smelter$/, P({ trade: 'smelter', staff: 3, wage: 22, out: { iron: 2, bronze: .6 }, in: { ironOre: 1.2, copperOre: .6, charcoal: 2 }, onsite: true })],
-  [/^Forge of Vulcan$/, P({ trade: 'lava smith', staff: 3, wage: 32, out: { lavaBlades: .15, weapons: .6 }, in: { iron: 1.5 }, sells: ['lavaBlades', 'weapons'], onsite: true })],
   [/^Mint$/, P({ trade: 'moneyer', public: true, staff: 6, wage: 24, mint: true })],
   [/^Striking hall$|^Temple of Juno Moneta$/, KEEP('moneyer')],
   [/^Mine$/, P({ trade: 'gold miner', staff: 10, wage: 20, out: { goldOre: .12 }, outdoor: true, onsite: true, title: 'Gold mine' })],
@@ -148,42 +187,42 @@ const TYPES = [
   [/^Charcoal mound$/, P({ trade: 'charcoal burner', staff: 1, out: { charcoal: 16 }, in: { timber: .08 }, outdoor: true, onsite: true })],
   [/^Fishing cove$|^Fishing grounds$/, P({ trade: 'fisher', staff: 6, out: { fish: 14 }, outdoor: true, onsite: true })],
   [/^Hunting lodge$|^Archery range$/, P({ trade: 'hunter', staff: 3, out: { meat: 6, hides: 1 }, outdoor: true, onsite: true })],
-  [/^Farm villa$/, P({ trade: 'farmer', staff: 6, wage: 14, out: { grain: 5, barley: 2, corn: 2, fruit: 6, veg: 6 }, outdoor: true, farm: true, herd: { sheep: 14, goats: 6, pigs: 6, chickens: 40, cattle: 2 } })],
+  [/^Farm villa$/, P({ trade: 'farmer', staff: 6, wage: 14, out: { grain: 5, barley: 2, corn: 2, fruit: 6, veg: 6, grapes: 3, olives: 2 }, outdoor: true, farm: true, herd: { sheep: 14, goats: 6, pigs: 6, chickens: 40, cattle: 2 } })],
   [/^Farmhouse$/, P({ trade: 'farmer', staff: 2, wage: 14, out: { grain: 4, corn: 2, veg: 5, fruit: 3 }, outdoor: true, farm: true, herd: { chickens: 30, goats: 4, pigs: 3 } })],
   [/^Terrace farm$/, P({ trade: 'farmer', staff: 4, wage: 14, out: { grain: 3, barley: 3, fruit: 4 }, outdoor: true, farm: true, herd: { goats: 10, chickens: 20 } })],
-  [/^Wine press$/, P({ trade: 'vintner', staff: 1, out: { wine: 30 }, outdoor: true, farm: true })],
-  [/^Olive mill$/, P({ trade: 'oil presser', staff: 1, out: { oil: 14 }, outdoor: true, farm: true })],
-  [/^Horse farm$|^Stable$/, P({ trade: 'groom', staff: 3, out: { horses: .03 }, outdoor: true, onsite: true })],
+  [/^Wine press$/, P({ trade: 'vintner', staff: 1, out: { wine: 30 }, in: { grapes: .5 }, outdoor: true, farm: true })],
+  [/^Olive mill$/, P({ trade: 'oil presser', staff: 1, out: { oil: 14 }, in: { olives: .8 }, outdoor: true, farm: true })],
+  [/^Horse farm$|^Stable$/, P({ trade: 'groom', staff: 3, out: { horses: .04, mules: .03 }, outdoor: true, onsite: true })],
   [/^Pigsty$/, P({ trade: 'swineherd', staff: 1, out: { pigs: .3 }, outdoor: true, onsite: true })],
-  [/^Shipyard$|^Navy yard$|^Arsenal$|^Ship sheds$|^Arch of the Shipwrights$/, P({ trade: 'shipwright', staff: 4, wage: 24, public: true, in: { timber: 3 }, uses: { timber: 2 } })],
+  [/^Shipyard$|^Navy yard$|^Arsenal$|^Ship sheds$|^Arch of the Shipwrights$/, P({ trade: 'shipwright', staff: 4, wage: 24, public: true, service: 'repair', uses: { timber: 2, rope: .5 } })],
   [/^Harbour$|^Horrea$|^Amnisos$|^West Magazines$/, P({ trade: 'porter', staff: 4, wage: 14, public: true })],
   [/^Customs house$|^Treasury$|^Pay table$|^Ship master's office$/, P({ trade: 'clerk', staff: 2, wage: 20, public: true })],
   [/^Thermae$|^Balnea$|^Great Baths$/, P({ trade: 'bath attendant', staff: 2, wage: 12, service: 'bath', public: true, ticket: .25, leisure: true })],
   [/^Infirmary$|^Valetudinarium$|^City infirmary$/, P({ trade: 'doctor', staff: 2, wage: 40, service: 'doctor', public: true })],
-  [/^Temple|^Parthenon$|^Erechtheion$|^Shrine|^Altar|^Tripartite Shrine$/, P({ trade: 'priest', staff: 1, wage: 16, public: true, service: 'prayer', leisure: true })],
+  [/^Temple|^Parthenon$|^Erechtheion$|^Shrine|^Altar|^Tripartite Shrine$|^Village shrine$/, P({ trade: 'priest', staff: 1, wage: 16, public: true, service: 'prayer', leisure: true })],
   [/^Great Library$|^Scriptorium$|^Greek Library$|^Latin Library$|^Reading hall$/, P({ trade: 'scribe', staff: 2, wage: 20, public: true, ticket: 1, leisure: true })],
   [/^Library facade$/, KEEP('librarian')],
   [/^Lecture hall$|^Lesche$|^Scholars' garden$/, P({ trade: 'philosopher', staff: 1, wage: 20, service: 'lesson' })],
   [/^Basilica$|^Tribunal$|^Village hall$/, P({ trade: 'lawyer', staff: 2, wage: 40, public: true })],
   [/^Governor's palace$/, P({ trade: 'governor\'s clerk', staff: 3, wage: 32, public: true, seat: 'atlantis' })],
   [/^Palace of Knossos$/, P({ trade: 'governor\'s clerk', staff: 2, wage: 28, public: true, seat: 'crete' })],
-  [/^Hall of Circe$/, P({ trade: 'witch', staff: 2, out: { potions: 2 }, in: { veg: 1 }, sells: ['potions'], onsite: true, seat: 'aeaea' })],
-  [/^Wizard's tower$/, P({ trade: 'wizard', staff: 1, wage: 30, out: { potions: 1 }, sells: ['potions'], onsite: true, seat: 'magi' })],
+  [/^Hall of Circe$/, P({ trade: 'witch', staff: 2, out: { potions: 2 }, in: { herbs: 1 }, sells: ['potions'], onsite: true, seat: 'aeaea' })],
+  [/^Wizard's tower$/, P({ trade: 'wizard', staff: 1, wage: 30, out: { potions: 1 }, in: { herbs: .5, crystals: .01 }, sells: ['potions'], onsite: true, seat: 'magi' })],
   [/^Throne Room$|^Queen's Megaron$|^Hall of the Double Axes$|^Grand Staircase$|^North Pillar Hall$|^Villa of the Lilies$/, KEEP('palace servant')],
   [/^East wing workshops$/, SHOPS.potter],
   [/^Theatre$|^Theatre of Epidaurus$|^Skene$/, P({ trade: 'actor', staff: 3, wage: 20, public: true, ticket: 5, greek: true, leisure: true })],     // two obols at a Greek theatre
-  [/^Theatre of Marcellus$|^Scaenae frons$|^Maritime Theatre$|^Theatral Area$/, P({ trade: 'actor', staff: 3, wage: 20, public: true, ticket: 0, leisure: true })],
-  [/^Amphitheatre$|^Imperial box$/, P({ trade: 'arena hand', staff: 3, wage: 16, arena: true, ticket: 0, leisure: true })],
+  [/^Theatre of Marcellus$|^Scaenae frons$|^Maritime Theatre$|^Theatral Area$/, P({ trade: 'actor', staff: 3, wage: 20, public: true, ticket: 3, leisure: true })],
+  [/^Amphitheatre$|^Imperial box$/, P({ trade: 'arena hand', staff: 3, wage: 16, arena: true, ticket: 4, leisure: true })],
   [/^Gladiator school$/, P({ trade: 'trainer', staff: 2, wage: 24, ludus: true })],
   [/^Gladiators' cells$/, KEEP('gladiator', { staff: 0, public: false })],
   [/^Gymnasium$|^Spartan agoge$|^Palaestra$|^Platanistas$|^Campus Martius$|^Sailors' training camp$|^Rowing frame$/, P({ trade: 'trainer', staff: 1, wage: 20, public: true })],
   [/^Barracks$|^Army camp$|^Armamentarium$|^Armory$|^Barracks of the herds$|^Mess hall/, P({ trade: 'quartermaster', staff: 1, wage: 20, public: true })],
   [/^Pirates' grotto$/, P({ trade: 'fence', staff: 1, black: true, sells: [] })],
   [/^Captain's tent$|^Lookout$/, P({ trade: 'pirate', staff: 2, wage: 10, pirate: true })],
-  [/^Witches' village$/, P({ trade: 'witch', staff: 2, out: { potions: 2 }, in: { veg: 1 }, sells: ['potions'], onsite: true })],
+  [/^Witches' village$/, P({ trade: 'witch', staff: 2, out: { potions: 2, herbs: 4 }, in: { herbs: .5 }, sells: ['potions'], onsite: true })],
   [/^Wizard camp$/, P({ trade: 'apprentice', staff: 2, wage: 12, onsite: true })],
   [/^Labyrinth of the Minotaur$/, P({ trade: 'guide', staff: 2, wage: 14, public: true, ticket: 4, leisure: true })],
-  [/Wall tower$|^City wall$|gate$|Gate$|^Harbour tower$|^Altar tower$|^Pharos$|^Palisade$|^North Entrance$|^South Propylaeum$|^Propylaia$|^West Porch$/, GUARD],
+  [/Wall tower$|^City wall$|gate$|Gate$|^Fort tower$|^Harbour tower$|^Altar tower$|^Pharos$|^Palisade$|^North Entrance$|^South Propylaeum$|^Propylaia$|^West Porch$/, GUARD],
   [/^Fountain$|^Krene$|^Well$|^Castellum aquae$|^Aqueduct$|^Spring house$|^Settling tank$|^Spring lake$/, KEEP('water keeper (aquarius)')],
   [/^Latrinae$/, KEEP('latrine keeper', { ticket: .25 })],
   [/^Garden$|^Canopus$|^Pecile$|^Kolonos hill$/, KEEP('gardener')],
@@ -194,6 +233,68 @@ const TYPES = [
   [/^Acropolis$|^Kouloures$|^Processional way$|^Mountain stairs$|^Boardwalk$|beach$|^Rocks of the Sirens$|^Charybdis$|^The Minotaur$|^Naval harbour$|Smith's bench|for sale$/, { mon: true }],
   [/Statue|statue|Herm|Hero of|Bronze|column|Column|Athena Promachos|Golden Poseidon|^Herakles$|^Lycurgus$|^Poseidon$|^Nike$|^Ares$|^Artemis$|^Asclepius$|^King Minos$|^Theseus$|^Aphrodite$|^Demeter$|Fresco|relief|Prince of the Lilies|Horns of Consecration|^Arch|^Mountain/, { mon: true }],
 ];
+// every place sells something and buys something. Places that only kept a building or a gate get a trade here:
+// what they sell (a good they make, a service or a ticket) and what they use up each day (uses: per day, bought at the market).
+const FILL = {
+  priest: { out: { votives: 2 }, in: { pottery: .2 }, sells: ['votives'], uses: { incense: .2, oil: .3, garlands: 1 } },
+  guard: { service: 'escort', uses: { bread: .6, oil: .2 } },
+  'water keeper (aquarius)': { out: { water: 30 }, sells: ['water'], uses: { tools: .01 } },
+  'latrine keeper': { uses: { water: 2 } },
+  gardener: { out: { garlands: 8, veg: 1 }, sells: ['garlands', 'veg'], uses: { water: 1 } },
+  caretaker: { out: { building: .2 }, in: { timber: .05 }, sells: ['building'] },
+  'palace servant': { leisure: true, ticket: 1, uses: { oil: .4, wine: .5 } },
+  'house servant': { leisure: true, ticket: 2, uses: { oil: .4, wine: .5 } },
+  moneyer: { service: 'exchange', uses: { charcoal: .5 } },
+  clerk: { service: 'writing', uses: { papyrus: .3 } },
+  lawyer: { service: 'counsel', uses: { papyrus: .3 } },
+  "governor's clerk": { service: 'writing', uses: { papyrus: .4, wax: .1 } },
+  porter: { service: 'storage', uses: { rope: .1 } },
+  trainer: { service: 'training', uses: { oil: .8 } },
+  quartermaster: { service: 'escort', uses: { bread: 1, weapons: .01 } },
+  'arena hand': { retail: ['bread', 'wine'], sells: ['bread', 'wine'], uses: { wolves: .04 } },
+  actor: { retail: ['wine', 'fruit'], sells: ['wine', 'fruit'], uses: { cloth: .05 } },
+  guide: { retail: ['bread'], sells: ['bread'], uses: { oil: .3 } },
+  scribe: { out: { scrolls: .25 }, in: { papyrus: 2 }, sells: ['scrolls'] },
+  librarian: { out: { scrolls: .2 }, in: { papyrus: 2 }, sells: ['scrolls'] },
+  'keeper of the water clock': { leisure: true, ticket: .25, uses: { oil: .1 } },
+  philosopher: { uses: { papyrus: .2 } },
+  pirate: { out: { fish: 4 }, sells: ['fish'], uses: { wine: .5, bread: .5 } },
+  fence: { uses: { wine: .3 } },
+  apprentice: { out: { charms: 2 }, in: { herbs: .3 }, sells: ['charms'] },
+  'salvage diver (urinator)': { uses: { rope: .1 } },
+  fisher: { uses: { rope: .05 } }, logger: { uses: { tools: .02 } }, hunter: { uses: { tools: .02 } }, farmer: { uses: { tools: .02 } }, 'charcoal burner': { uses: { tools: .01 } },
+  groom: { uses: { barley: 1.5 } }, swineherd: { uses: { barley: .8 } },
+  'bath attendant': { retail: ['oil'], uses: { charcoal: 2, water: 4 } },
+  doctor: { uses: { herbs: .4, wine: .2 } }, teacher: { uses: { wax: .1 } }, barber: { uses: { oil: .1 } }, 'banker (argentarius)': { service: 'exchange' },
+  'fuller (fullo)': { uses: { water: 3 } }, cook: { uses: { water: 1, salt: .05 } }, baker: { uses: { salt: .05 } }, tanner: { uses: { salt: .1 } },
+  'gold miner': { uses: { tools: .03, oil: .3 } }, 'silver miner': { uses: { tools: .03, oil: .3 } }, 'copper miner': { uses: { tools: .03, oil: .3 } }, 'iron miner': { uses: { tools: .03, oil: .3 } }, quarryman: { uses: { tools: .04 } },
+  wizard: { uses: { papyrus: .1 } }, witch: { uses: { honey: .1 } },
+};
+function fill(t) {
+  const f = FILL[t.trade]; if (!f || t.mon) return;
+  for (const [k, v] of Object.entries(f)) {
+    if (k === 'uses' || k === 'out' || k === 'in') t[k] = { ...v, ...(t[k] || {}) };
+    else if (k === 'sells' || k === 'retail') t[k] = [...new Set([...(t[k] || []), ...v])];
+    else if (t[k] === undefined || (k === 'ticket' && !t[k])) t[k] = v;
+  }
+}
+for (const [, t] of TYPES) fill(t);
+for (const t of Object.values(SHOPS)) fill(t);
+fill(COOK); fill(GUARD);
+// what a place sells and what it buys, for the building card and the checks
+export function tradeOf(L) {
+  const sells = new Set([...(L.sells || []), ...Object.keys(L.out || {}), ...(L.retail || [])]);
+  if (L.service) sells.add('svc_' + L.service); if (L.market) for (const k of L.sells) sells.add(k);
+  const buys = new Set([...Object.keys(L.in || {}), ...Object.keys(L.uses || {}), ...(L.retail || [])]);
+  if (L.mint) for (const k of ['goldOre', 'silverOre', 'copperOre']) buys.add(k);
+  if (L.black) { buys.add('loot'); sells.add('loot'); } if (L.ticket) sells.add('ticket');
+  if (L.market) for (const k of L.sells) buys.add(k);                  // markets buy wholesale from the makers and sell on
+  if (L.service === 'exchange' || /banker/.test(L.trade)) { buys.add('gold coin'); sells.add('loans'); }
+  if (L.ludus || /gladiator/.test(L.trade)) { buys.add('meal'); sells.add('fights'); }
+  if (!buys.size && L.farm) buys.add('water'); if (!buys.size && L.out) buys.add('tools');
+  return { sells: [...sells], buys: [...buys] };
+}
+
 // the posts at each kind of place, with Roman or Greek titles: [title, how many, wage in asses a day, flag]
 //   flag 'mag' = an elected office held by a rich citizen (Roman offices were unpaid; Greek ones paid a small stipend)
 const R = (...a) => a;
@@ -232,6 +333,24 @@ const ROLES = [
   [/^Mountain inn$/, R(['innkeeper (caupo)', 1, 18], ['cook (coquus)', 1, 18])],
   [/^Horse farm$/, R(['groom', 2, 14], ['charioteer (auriga)', 1, 80, 'infamis'])],
   [/^Barracks$/, R(['night watchman and firefighter (vigil)', 4, 16, 'vigil'])],
+  [/^Vineyard$/, R(['vine dresser (vinitor)', 4, 14])],
+  [/^Press house$/, R(['wine maker (vinarius)', 1, 18], ['treader (calcator)', 2, 12])],
+  [/^Olive grove$/, R(['olive picker', 3, 14])],
+  [/^Olive press$/, R(['oil presser (olearius)', 2, 16])],
+  [/^Salt pans$/, R(['salt maker (salinator)', 4, 14])],
+  [/^Ropewalk$/, R(['rope maker (restio)', 4, 16])],
+  [/^Glassworks$/, R(['glassblower (vitrarius)', 3, 22])],
+  [/^Dye works$/, R(['purple dyer (purpurarius)', 3, 20], ['murex fisher', 1, 14])],
+  [/^Fullery$/, R(['fuller (fullo)', 4, 16])],
+  [/^Bronze foundry$/, R(['bronze caster (aerarius)', 3, 26])],
+  [/^Apiary$/, R(['beekeeper (apiarius)', 2, 14])],
+  [/^Fort barracks$|^Fort headquarters$/, R(['soldier of the frontier', 3, 18, 'vigil'], ['centurion', 1, 40])],
+  [/^Horse market$/, R(['horse dealer (mango)', 1, 30], ['crier (praeco)', 1, 18])], [/^Saddler$/, R(['saddler (ephippiarius)', 2, 22])],
+  [/^Loot pile$/, R(['fence for the raiders', 1, 10])],
+  [/^Star tower$/, R(['astrologer (mathematicus)', 1, 28])],
+  [/^Herb garden$/, R(['herbalist (rhizotomos)', 2, 14])],
+  [/^Potion shop$/, R(['potion maker (pharmakis)', 1, 20])],
+  [/^Crystal grotto$/, R(['crystal cutter', 1, 24])],
 ];
 // shop kinds get one role named after the trade, with its Latin or Greek name
 const SHOP_ROLES = { baker: 'miller and baker (pistor)', potter: 'potter (figulus)', weaver: 'weaver (textor)', cobbler: 'cobbler (sutor)', teacher: 'elementary teacher (litterator)', doctor: 'physician (medicus)', perfumer: 'perfumer and pharmacist (unguentarius)', barber: 'barber (tonsor)', sculptor: 'sculptor (agalmatopoios)', painter: 'painter (pictor)', wineshop: 'wine seller (vinarius)', butcher: 'butcher (lanius)' };
@@ -259,7 +378,8 @@ const HOMES = [[/^Insula$/, 4, 'poor'], [/^Synoikia$/, 2, 'mid'], [/^Workshops a
   [/^Domus$/, 1, 'rich'], [/^Farmhouse$/, 1, 'mid'], [/^Farm villa$/, 2, 'rich'], [/^Terrace farm$/, 1, 'mid'], [/^Ergasterion$/, 1, 'mid'], [/^Lanista's house$/, 1, 'rich'], [/^Mountain inn$/, 1, 'mid'],
   [/^Miners' barracks$/, 3, 'poor'], [/^Stable$/, 1, 'poor'], [/^Hunting lodge$/, 1, 'poor'], [/^Logging camp$/, 2, 'poor'], [/^Fishing cove$/, 2, 'poor'], [/^Witches' village$/, 2, 'mid'], [/^Wizard's tower$/, 1, 'mid'],
   [/^Villa of the Lilies$/, 1, 'rich'], [/^East wing workshops$/, 2, 'mid'], [/^Amnisos$/, 3, 'poor'], [/^Gladiators' cells$/, 3, 'poor', 'gladiators'], [/^Captain's tent$/, 2, 'poor', 'pirate'], [/^Pirate house$/, 1, 'poor', 'pirate'],
-  [/^Village house$/, 1, 'poor'], [/^Hall of Circe$/, 1, 'rich'], [/^Miners' huts$/, 2, 'poor']];
+  [/^Village house$/, 1, 'poor'], [/^Hall of Circe$/, 1, 'rich'], [/^Miners' huts$/, 2, 'poor'],
+  [/^Vintner's house$/, 1, 'mid'], [/^Olive grower's house$/, 1, 'mid'], [/^Quarrymen's huts$/, 2, 'poor'], [/^Wizard's house$/, 1, 'mid'], [/^Raider tent$/, 2, 'poor', 'raider'], [/^Fort barracks$/, 2, 'poor']];
 
 // ---------- names ----------
 const PRAE = ['Gaius', 'Lucius', 'Marcus', 'Publius', 'Quintus', 'Titus', 'Gnaeus', 'Sextus', 'Aulus', 'Decimus', 'Tiberius', 'Servius', 'Manius', 'Numerius'];
@@ -270,6 +390,7 @@ const GKM = ['Nikias', 'Demetrios', 'Theodoros', 'Kallias', 'Lysandros', 'Philon
 const GKF = ['Aspasia', 'Theano', 'Eirene', 'Kallisto', 'Melissa', 'Phaedra', 'Hipparchia', 'Korinna', 'Myrto', 'Thais', 'Nikarete', 'Agathe'];
 const SERVM = ['Eros', 'Felix', 'Hermes', 'Philargyrus', 'Syrus', 'Tychicus', 'Onesimus', 'Pharnaces', 'Dama', 'Stephanus', 'Chrestus'];
 const SERVF = ['Chloe', 'Daphne', 'Lalage', 'Phyllis', 'Iris', 'Helena', 'Syra', 'Selene'];
+const RAIDER = ['Bulla', 'Maternus', 'Corocotta', 'Gavius', 'Scaeva', 'Lycon', 'Tiburtius', 'Brennus', 'Draco', 'Sabinus'];
 const PIRATE = ['Zenicetes', 'Isidoros', 'Heracleon', 'Lampon', 'Kleodemos', 'Pyrrhos', 'Agron', 'Demas', 'Teuta', 'Nikon'];
 const GLAD = [['Spiculus', 'murmillo'], ['Flamma', 'secutor'], ['Priscus', 'thraex'], ['Verus', 'murmillo'], ['Tetraites', 'secutor'], ['Hermes', 'retiarius'], ['Carpophorus', 'venator'], ['Celadus', 'thraex'], ['Crescens', 'retiarius']];
 const GLADKIT = { murmillo: ['gladius', 'scutum (shield)', 'bronze helmet', 'arm guard (manica)'], secutor: ['gladius', 'scutum (shield)', 'iron helmet'], thraex: ['sica (curved sword)', 'small shield (parmula)', 'bronze helmet', 'greaves'], retiarius: ['trident and net', 'arm guard (manica)'], venator: ['dory (spear)', 'leather jerkin'] };
@@ -313,12 +434,16 @@ export function createSociety(W, picks, markers, opts = {}) {
     if (L.market) { S.islands[island].markets.push(L); L.stalls = []; }
     return L;
   }
+  // every kind of shop gets at least one row of tabernae, so no trade is left without a counter; the rest follow the usual mix
+  const MUST = ['baker', 'greengrocer', 'butcher', 'fishmonger', 'cheesemonger', 'poulterer', 'grainSeller', 'wineshop', 'cobbler', 'tailor', 'barber', 'perfumer', 'doctor', 'teacher', 'animalDealer', 'goldsmith', 'gemEngraver', 'banker', 'vasePainter', 'painter', 'sculptor', 'builders', 'weaver', 'dyer', 'fuller', 'glassblower'];
+  const tabs = picks.map((p, i) => /^Tabernae$/.test(p.info.name) ? i : -1).filter(i => i >= 0), mustAt = new Map();
+  MUST.forEach((k, j) => { if (j < tabs.length) mustAt.set(tabs[Math.floor(j * tabs.length / Math.min(MUST.length, tabs.length))], k); });
   picks.forEach((p, i) => {
     const name = p.info.name, [x, z] = center(p), island = islandOf(x, z), dr = door(x, z, p);
     const home = HOMES.find(([re]) => re.test(name));
     if (home) { const H = { id: S.homes.length, pick: i, name, x, z, door: dr, island, n: home[1], cls: home[2], kind: home[3] || '', households: [], town: p.town }; S.homes.push(H); S.byPick.set(i, { home: H }); }
     let type = TYPES.find(([re]) => re.test(name))?.[1];
-    if (/^Tabernae$/.test(name)) type = SHOPS[SHOP_MIX[Math.abs(Math.floor(x * 13 + z * 7 + i)) % SHOP_MIX.length]];
+    if (/^Tabernae$/.test(name)) type = SHOPS[mustAt.get(i) || SHOP_MIX[Math.abs(Math.floor(x * 13 + z * 7 + i)) % SHOP_MIX.length]];
     if (/^Workshops and homes$|^Ergasterion$/.test(name)) type = SHOPS[pick(['potter', 'cobbler', 'weaver', 'tailor', 'perfumer', 'barber', 'vasePainter', 'painter', 'sculptor'])];
     if (type?.mon) { S.byPick.set(i, { ...(S.byPick.get(i) || {}), monument: true }); S.monuments++; return; }
     if (!type && !home) { if (area(p) > 3000 || area(p) < 4) { S.byPick.set(i, { monument: true }); S.monuments++; return; } type = KEEP('caretaker'); }   // anything else still needs someone to look after it
@@ -335,6 +460,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     const fam = hh.fam, P0 = { id: pid++, hh, sex, age, kind, status, name: '', purse: 0, peculium: 0, hp: 100, hunger: 0, inv: [], job: null, state: 'home', debt: 0, tired: 0, x: hh.home.door[0], z: hh.home.door[1], seed: rnd(), tag: '' };
     if (status === 'enslaved') P0.name = pick(sex === 'm' ? SERVM : SERVF);
     else if (hh.kind === 'pirate') P0.name = `${pick(PIRATE)} the Cilician`;
+    else if (hh.kind === 'raider') P0.name = `${pick(RAIDER)} the brigand`;
     else P0.name = fam.greek ? greekName(fam, sex) : romanName(fam, sex);
     if (kind === 'child') P0.name = P0.name.split(',')[0].replace(/ \w+$/, m => fam.greek ? '' : m);
     const rich = hh.cls === 'rich', poor = hh.cls === 'poor';
@@ -343,6 +469,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     if (rich && kind === 'adult' && status === 'free') P0.inv.push([sex === 'm' ? 'gold ring' : 'gold earrings', 1]);
     if (kind === 'adult' && status === 'free' && rnd() < .25) P0.inv.push(['pugio (dagger)', 1]);
     if (hh.kind === 'pirate' && kind === 'adult') P0.inv.push([pick(['sica (curved sword)', 'axe', 'pugio (dagger)', 'club']), 1]);
+    if (hh.kind === 'raider' && kind === 'adult') { P0.inv.push([pick(['axe', 'club', 'sica (curved sword)', 'dory (spear)']), 1]); if (rnd() < .5) P0.inv.push(['javelins', 1]); if (rnd() < .4) P0.inv.push(['leather jerkin', 1]); }
     S.people.push(P0); hh.members.push(P0); return P0;
   }
   function household(H, cls, opts2 = {}) {
@@ -352,7 +479,7 @@ export function createSociety(W, picks, markers, opts = {}) {
       const [nm, style] = GLAD[S.households.filter(h => h.kind === 'gladiators').length % GLAD.length], p = person(hh, 'm', 22 + Math.floor(rnd() * 12), 'adult');
       p.name = `${nm} the ${style}`; p.style = style; p.inv.push(...GLADKIT[style].map(it => [it, 1])); p.gladiator = true; hh.savings = 200; hh.name = `${nm}'s cell`;
     } else {
-      const twoParents = rnd() < .8, kids = H.kind === 'pirate' ? Math.floor(rnd() * 3) : Math.floor(rnd() * (cls === 'poor' ? 4 : 3.2));
+      const twoParents = H.kind === 'raider' ? rnd() < .3 : rnd() < .8, kids = H.kind === 'raider' ? 0 : H.kind === 'pirate' ? Math.floor(rnd() * 3) : Math.floor(rnd() * (cls === 'poor' ? 4 : 3.2));
       person(hh, 'm', 22 + Math.floor(rnd() * 30), 'adult'); if (twoParents) person(hh, 'f', 19 + Math.floor(rnd() * 26), 'adult');
       for (let c = 0; c < kids; c++) person(hh, rnd() < .5 ? 'm' : 'f', 2 + Math.floor(rnd() * 13), 'child');
       if (rnd() < .18) person(hh, rnd() < .5 ? 'm' : 'f', 58 + Math.floor(rnd() * 15), 'elder');
@@ -381,6 +508,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   };
   for (const L of S.places) {
     const homeHere = S.homes.find(H => H.pick === L.pick);
+    if (L.raider) { const ph = S.households.find(h => h.kind === 'raider'); L.owner = ph ? ph.members[0] : city(L.island); if (ph) ph.owns.push(L); continue; }
     if (L.pirate || L.black) { const ph = S.households.find(h => h.kind === 'pirate'); L.owner = ph ? ph.members[0] : city(L.island); if (ph) ph.owns.push(L); continue; }
     if (homeHere && homeHere.households.length && !homeHere.kind) { L.owner = homeHere.households[0].members[0]; homeHere.households[0].owns.push(L); }
     else if (L.public || L.mint || L.seat || L.guard) L.owner = city(L.island);
@@ -407,10 +535,12 @@ export function createSociety(W, picks, markers, opts = {}) {
   const openRole = L => L.roles.find(r => r.flag !== 'mag' && r.who.length < r.n);
   function quit(p) { const o = p.job; if (!o) return; let k = o.workers.indexOf(p); if (k >= 0) o.workers.splice(k, 1); if (p.role) { k = p.role.who.indexOf(p); if (k >= 0) p.role.who.splice(k, 1); } p.job = null; p.role = null; p.tag = ''; }
   function take(p, L, r, tag) { p.job = L; p.role = r; L.workers.push(p); if (r) r.who.push(p); p.tag = tag || (r ? r.t : L.trade); }
+  const band = L => L.pirate ? 'pirate' : L.raider ? 'raider' : '', bandOf = p => p.hh.kind === 'pirate' || p.hh.kind === 'raider' ? p.hh.kind : '';
+  S.outlaw = p => !!bandOf(p);
   function seekJob(p, tellLog) {
     let best = null, br = null, bs = -1e9;
     for (const L of S.places) {
-      if (L.island !== p.hh.home.island || (L.pirate && p.hh.kind !== 'pirate') || (!L.pirate && p.hh.kind === 'pirate') || L === p.job) continue;
+      if (L.island !== p.hh.home.island || band(L) !== bandOf(p) || L === p.job) continue;
       const r = openRole(L); if (!r) continue;
       const d = reach(p, L); if (L.onsite && d > 160) continue; if (!L.onsite && d > 600) continue;
       const sc = pay(L, r) - d / 25 + (L.workers.length === 0 ? 3 : 0); if (sc > bs) { bs = sc; best = L; br = r; }
@@ -422,7 +552,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     quit(p); take(p, best, br); return true;
   }
   S.seekJob = seekJob;
-  function hire(hh) {
+  function hire(hh, all) {
     for (const p of hh.members) {
       if (p.gladiator) { const l = S.places.find(L => L.ludus && L.island === hh.home.island); if (l) { p.job = l; p.tag = 'gladiator'; p.note = 'gladiator'; } continue; }
       if (p.kind !== 'adult' || p.age >= 60) continue;
@@ -431,8 +561,18 @@ export function createSociety(W, picks, markers, opts = {}) {
         if (o && rnd() < .5) { take(p, o, o.roles[0] || null, `${o.roles[0]?.t || o.trade} (enslaved)`); continue; }
         p.domestic = kids && !hh.members.some(m => m.domestic === 'paedagogus') ? 'paedagogus' : pick(DOMESTIC); p.tag = `${p.domestic} (enslaved)`; continue;
       }
-      if (p.sex === 'm' || rnd() < .55) seekJob(p);
+      if (p.sex === 'm' || all || rnd() < .7) seekJob(p);
     }
+  }
+  // every farm villa works the ring of fields joined to it (see terrain.js): more fields, a bigger harvest of that crop
+  const CROP = { 1: 'wheat', 2: 'vines', 3: 'fallow', 4: 'olives' };
+  for (const T of farmRings(W)) {
+    if (T.type !== 'villa') continue;
+    let L = null, bd = 60; for (const q of S.places) if (q.name === 'Farm villa') { const d = Math.hypot(q.x - T.x, q.z - T.z); if (d < bd) { bd = d; L = q; } }
+    if (!L) continue; const n = { wheat: 0, vines: 0, fallow: 0, olives: 0 }, R = T.r + T.farmland;
+    for (let cx = Math.floor(-R / 38) - 1; cx <= Math.ceil(R / 38); cx++) for (let cz = Math.floor(-R / 52) - 1; cz <= Math.ceil(R / 52); cz++) { const k = wholeField(W, T, cx, cz); if (k) n[CROP[k]]++; }
+    L.fields = n; const sc = (k, c) => { if (L.out[k] != null) L.out[k] = +(L.out[k] * (.4 + Math.min(1.4, c * .2))).toFixed(1); };
+    L.out = { ...L.out }; sc('grain', n.wheat); sc('barley', n.wheat); sc('corn', n.wheat); sc('grapes', n.vines); sc('olives', n.olives);
   }
   for (const hh of S.households) hire(hh);
   for (const L of S.places) if (L.owner && !L.owner.city && !L.owner.job) { L.owner.job = L; L.owner.tag = `owner, ${L.trade}`; }
@@ -456,8 +596,8 @@ export function createSociety(W, picks, markers, opts = {}) {
   S.needs = needs;
   function needs(p) {
     if (p.kind === 'child') return { bread: .5, fruit: .3, eggs: .1 };
-    const n = { bread: 1, veg: .5, fruit: .3, wine: p.kind === 'elder' ? .3 : .5, oil: .1 }, c = p.hh.cls;
-    if (c !== 'poor') { n.cheese = .2; n.eggs = .1; n.fish = .1; }
+    const n = { bread: 1, veg: .5, fruit: .3, wine: p.kind === 'elder' ? .3 : .5, oil: .1, olives: .1, salt: .02 }, c = p.hh.cls;
+    if (c !== 'poor') { n.cheese = .2; n.eggs = .1; n.fish = .1; n.honey = .03; }
     if (c === 'rich') { n.meat = .2; n.fish = .2; n.garum = .05; }
     if (p.gladiator) { n.barley = .3; delete n.wine; }                 // the barley men
     return n;
@@ -506,6 +646,10 @@ export function createSociety(W, picks, markers, opts = {}) {
     const L = p.job; if (!L) return; const f = dt / DAY / .3;          // a full shift is 30% of the day
     p.shift = (p.shift || 0) + f; p.tired = Math.min(1, p.tired + f * .6);
     if (/miner|quarry/.test(L.trade)) p.hp = Math.max(30, p.hp - f * 4);
+    if (L.uses) for (const [k, per] of Object.entries(L.uses)) {      // the day's supplies: lamp oil, rations, papyrus, incense, rope...
+      const q = per * f / Math.max(1, L.posts || 1); if ((L.stock[k] || 0) < q) stockUp(L, k, Math.max(q * 8, per));
+      const u = Math.min(q, L.stock[k] || 0); L.stock[k] = (L.stock[k] || 0) - u; L.used = L.used || {}; L.used[k] = (L.used[k] || 0) + u; if (u < q * .5) L.short = k;
+    }
     if (L.mint) { const I = M(L.island); for (const [ore, rate] of [['goldOre', 1], ['silverOre', 3], ['copperOre', 10]]) { const q = Math.min(I.stock[ore] || 0, rate * f); if (q > 0) { I.stock[ore] -= q; I.demand[ore] = (I.demand[ore] || 0) + q; S.earn(L.island, q * I.prices[ore] * 1.25, 'coins struck at the mint'); } } return; }
     if (L.service) { const k = svcKey(L), I = M(L.island); I.supply[k] = (I.supply[k] || 0) + 25 * f * OUTPUT(L.tier) * TOOL(toolRank(p)); }
     if (L.retail) { for (const k of L.retail) if ((L.stock[k] || 0) < 6) stockUp(L, k, 10); if (!Object.keys(L.out).length) return; }
@@ -535,17 +679,17 @@ export function createSociety(W, picks, markers, opts = {}) {
     if (p.kind !== 'adult') { const h = p.hh.members.find(m => m.kind === 'adult' && m.status === 'free'); return h && h !== p ? S.classOf(h) : 'labourer'; }
     const t = p.tag || '';
     if (p.hero) return 'elite';
-    if (p.gladiator || /vigil|guard|soldier|watch|pirate/.test(t) || p.hh.kind === 'pirate') return 'soldier';
+    if (p.gladiator || /vigil|guard|soldier|watch|pirate|centurion/.test(t) || p.hh.kind === 'pirate' || p.hh.kind === 'raider') return 'soldier';
     if (p.office || p.hh.cls === 'rich') return 'elite';
     if (/doctor|physician|medicus|surgeon|midwife|teacher|rhetor|sophist|gramma|scribe|clerk|copyist|librarian|priest|augur|haruspex|interpreter|actor|histrio|musician|charioteer|athlete|dancer|singer|advocate|logographos|architect|surveyor|trainer/i.test(t)) return 'specialist';
     if (/merchant|trader|seller|banker|peddler|kapelos|negotiator|shipper|innkeeper|tavern|publicanus|crier|monger|grocer|poulterer|wine seller|dealer/i.test(t) || (p.job?.owner === p && p.job.retail)) return 'merchant';
     if (/farmer \(colonus|owner, farmer|shepherd|swineherd|vintner|presser|groom|fisher|gardener|herd|overseer \(vilicus/i.test(t)) return 'peasant';
-    if (/smith|potter|weaver|tailor|cobbler|tanner|baker|pistor|cook|butcher|mason|carpenter|shipwright|sculptor|painter|glass|dyer|fuller|perfumer|goldsmith|engraver|mint|builder|caulker|sailmaker|salter/i.test(t)) return 'artisan';
+    if (/smith|potter|weaver|tailor|cobbler|tanner|baker|pistor|cook|butcher|mason|carpenter|shipwright|sculptor|painter|glass|dyer|fuller|perfumer|goldsmith|engraver|mint|builder|caulker|sailmaker|salter|saddler/i.test(t)) return 'artisan';
     return 'labourer';
   };
   S.CLASSES = CLASSES;
   // durable things bought as wants go into the inventory at a rank; the rest is eaten, drunk or used up
-  const WANT_ITEM = { tools: () => 'tools', clothes: () => 'tunic', shoes: () => 'sandals', jewellery: p => p.sex === 'f' ? 'gold earrings' : 'gold ring', signets: () => 'signet ring', glass: () => 'glass cups', vases: () => 'painted vase', paintings: () => 'panel painting', statues: () => 'marble statue', purple: () => 'purple cloak', horses: () => 'horse', dogs: () => 'hound', cats: () => 'cat', cattle: () => 'share in an ox',
+  const WANT_ITEM = { tools: () => 'tools', clothes: () => 'tunic', shoes: () => 'sandals', jewellery: p => p.sex === 'f' ? 'gold earrings' : 'gold ring', signets: () => 'signet ring', glass: () => 'glass cups', vases: () => 'painted vase', paintings: () => 'panel painting', statues: () => 'marble statue', purple: () => 'purple cloak', horses: () => 'horse', mules: () => 'mule', tack: () => 'saddle and bridle', dogs: () => 'hound', cats: () => 'cat', cattle: () => 'share in an ox',
     weapons: p => p.hh.fam?.greek ? 'xiphos' : 'gladius', helmets: p => p.hh.fam?.greek ? 'bronze helmet' : 'iron helmet', shields: p => p.hh.fam?.greek ? 'aspis (shield)' : 'scutum (shield)', armour: p => p.hh.fam?.greek ? 'bronze cuirass' : 'mail shirt' };
   const hasAt = (p, it, r) => p.inv.some(e => e[0] === it && (e[2] || 0) >= r);
   function wants(p, L) {
@@ -561,6 +705,7 @@ export function createSociety(W, picks, markers, opts = {}) {
       if (it) { const old = p.inv.findIndex(e => e[0] === it); if (old >= 0 && (isWeapon(it) || isArmour(it) || ['tools', 'tunic', 'sandals'].includes(it))) p.inv.splice(old, 1); p.inv.push([it, 1, r]); if (it === 'share in an ox') { const farm = hh.owns.find(x => x.herd); if (farm) farm.herd.cattle = (farm.herd.cattle || 0) + 1; } }
       else hh.pantry[k] = (hh.pantry[k] || 0) + 1;
       p.lastWant = `${it || GOODS[k].name.toLowerCase()} (${RANKS[r]})`; S.stats.wants = (S.stats.wants || 0) + 1;
+      if (k === 'horses' || k === 'mules') { S.onRide?.(p, L, k); S.stats.horses = (S.stats.horses || 0) + 1; if (rnd() < .5) say(`${p.name.split(',')[0]} bought a ${k === 'horses' ? 'horse' : 'mule'} at the ${L.title.toLowerCase()} for ${fmt(price)} and rode it home.`, 'buy', p); }
       if (r >= 6 && rnd() < .3) say(`${p.name.split(',')[0]} bought a ${it || GOODS[k].name.toLowerCase()} of ${RANKS[r]} quality for ${fmt(price)}.`, 'buy', p);
       return p.lastWant;
     }
@@ -574,6 +719,9 @@ export function createSociety(W, picks, markers, opts = {}) {
       const have = hh.pantry[k] || 0, want = Math.max(0, q * 2 - have); if (want < .5) continue;
       const before = p.purse + hh.savings, got = buy(p, k, Math.ceil(want), here ? L : null); if (got) { hh.pantry[k] = have + got; spent += before - p.purse - hh.savings; bought.push(`${got} ${GOODS[k].name.toLowerCase()}`); }
     }
+    // when the bakers can't keep up, families buy grain and bake at home (one modius makes about eight loaves)
+    const bshort = (need.bread || 0) * 2 - (hh.pantry.bread || 0) - (hh.pantry.grain || 0) * 8;
+    if (bshort > 1) { const before = p.purse + hh.savings, got = buy(p, 'grain', Math.ceil(bshort / 8), L.market || L.sells.includes('grain') ? L : null); if (got) { hh.pantry.grain = (hh.pantry.grain || 0) + got; spent += before - p.purse - hh.savings; bought.push(`${got} grain to bake at home`); } }
     if (L.service && (L.service !== 'doctor' || p.hp < 75)) { const c = service(p, L); if (c) { bought.push(SERVICES[L.service].name); spent += c; } }
     const w = wants(p, L); if (w) bought.push(w);                       // needs first; then, with money left over, something better
     // well-off families buy art, pets and luxuries now and then
@@ -591,17 +739,38 @@ export function createSociety(W, picks, markers, opts = {}) {
   };
   function pay2(p, L, amt) { if (p.purse >= amt) p.purse -= amt; else p.hh.savings -= amt; if (L.owner?.city) { S.earn(L.island, amt, `tickets and fees`); L.tickets += amt; } else L.cash += amt; L.earned += amt; }
   // a visit for leisure: pay the ticket (if any), feel better
+  //   at the arena and the theatres the seat goes by class: the front rows for the rich, the middle for the middling, standing room at the top for the poor
+  S.seatClass = p => p.hh.cls === 'rich' || p.office ? 0 : p.hh.cls === 'mid' ? 1 : 2;
   S.visit = (p, L) => {
-    L.visits++; if (L.ticket) pay2(p, L, L.ticket);
-    if (L.arena && L.ticket === 0) S.spend(L.island, .5, 'games for the people (free tickets)');
+    L.visits++; const seated = L.arena || /actor/.test(L.trade);
+    if (L.ticket) { const t = L.ticket * (seated ? [4, 1, .25][S.seatClass(p)] : 1); pay2(p, L, t); p.paid = t; }
     if (L.service && L.service !== 'doctor' && L.service !== 'lesson') service(p, L);
+    if (L.retail && rnd() < .6) { const k = pick(L.retail), got = buy(p, k, 1, L); if (got) p.lastBuy = `${GOODS[k].name.toLowerCase()} from a hawker at the ${L.title.toLowerCase()}`; }   // hawkers sell food and wine in the stands
     p.tired = Math.max(0, p.tired - .2); p.lastVisit = L.title;
   };
+  // shows: games in the arena every afternoon, plays in the theatres later on; every fourth day is a festival (ludi) and work stops early
+  S.festival = () => S.day % 4 === 3;
+  S.showOn = L => L.arena ? S.t > .42 && S.t < .8 : /actor/.test(L.trade) ? S.t > .5 && S.t < .84 : false;
+  S.showEnds = L => L.arena ? .8 : .84;
   // where a person goes to buy food: the nearest market, cookshop or food shop on their island
   const near = (p, test) => { let best = null, bd = 1e9; for (const L of S.places) if (L.island === p.hh.home.island && test(L)) { const d = Math.hypot(L.x - p.x, L.z - p.z) * (.7 + rnd() * .6); if (d < bd) { bd = d; best = L; } } return best; };
-  S.grocer = p => near(p, L => (L.market || L.sells.includes('bread')) && (!L.pirate || p.hh.kind === 'pirate') && !L.onsite && !L.black) || S.foodStop(p);
-  S.foodStop = p => near(p, L => (L.market || L.sells.some(k => GOODS[k]?.food)) && (!L.pirate || p.hh.kind === 'pirate') && !L.onsite && !L.black);
-  S.leisure = p => { const list = S.places.filter(L => L.island === p.hh.home.island && L.leisure && Math.hypot(L.x - p.x, L.z - p.z) < 300 && (!L.ticket || p.purse + p.hh.savings > L.ticket * 20)); return list.length ? pick(list) : null; };
+  S.grocer = p => p.hh.kind === 'raider' ? near(p, L => L.raider && L.black) : near(p, L => (L.market || L.sells.includes('bread')) && (!L.pirate || p.hh.kind === 'pirate') && !L.raider && !L.onsite && !L.black) || S.foodStop(p);
+  S.foodStop = p => p.hh.kind === 'raider' ? near(p, L => L.raider && L.black) : near(p, L => (L.market || L.sells.some(k => GOODS[k]?.food)) && (!L.pirate || p.hh.kind === 'pirate') && !L.raider && !L.onsite && !L.black);
+  S.leisure = p => {
+    if (S.outlaw(p)) return null;
+    const list = S.places.filter(L => L.island === p.hh.home.island && L.leisure && !L.closed && (Math.hypot(L.x - p.x, L.z - p.z) < 300 || (S.showOn(L) && Math.hypot(L.x - p.x, L.z - p.z) < 900)) && (!L.ticket || p.purse + p.hh.savings > L.ticket * 20));
+    if (!list.length) return null;
+    const w = list.map(L => S.showOn(L) ? (L.arena ? 14 : 6) * (S.festival() ? 2 : 1) : 1), tot = w.reduce((a, b) => a + b, 0); let r = rnd() * tot;
+    for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; } return list[list.length - 1];
+  };
+  // an errand: a person with money to spare goes to the one place on the island that sells something they want (a service, a tool, a book, a charm)
+  S.errand = p => {
+    if (p.status === 'enslaved' || p.kind !== 'adult' || S.outlaw(p)) return null; const cl = CLASSES[S.classOf(p)], hh = p.hh;
+    if (hh.savings + p.purse < cl.expense * 8 * hh.members.length) return null;
+    const keys = new Set(cl.wants.filter(([, r]) => r <= cl.cap).map(([k]) => k));
+    const list = S.places.filter(L => L.island === hh.home.island && !L.market && !L.black && !L.pirate && !L.raider && !L.closed && ((L.service && keys.has('svc_' + L.service)) || L.sells.some(k => keys.has(k)) || L.retail?.some(k => keys.has(k))) && Math.hypot(L.x - p.x, L.z - p.z) < 700);
+    return list.length ? pick(list) : null;
+  };
   S.doctor = p => near(p, L => L.service === 'doctor');
   S.school = p => near(p, L => L.service === 'lesson');
 
@@ -611,9 +780,11 @@ export function createSociety(W, picks, markers, opts = {}) {
     for (const m of hh.members) {
       if (m.state === 'captive') continue;
       const need = { ...S.needs(m) }; let fed = 0, want = 0; if (m.fed === S.day) need.bread = (need.bread || 0) * .3;
-      for (const [k, q] of Object.entries(need)) { if (!GOODS[k].food && k !== 'barley') continue; want += q; const has = hh.pantry[k] || 0, e = Math.min(has, q); fed += e; hh.pantry[k] = has - e; }
+      for (const [k, q] of Object.entries(need)) { if (!GOODS[k].food && k !== 'barley') { hh.pantry[k] = Math.max(0, (hh.pantry[k] || 0) - q); continue; }   // wine, oil and salt are used up too
+        want += q; const has = hh.pantry[k] || 0, e = Math.min(has, q); fed += e; hh.pantry[k] = has - e; }
       // bread can stand in for anything else
       if (fed < want && (hh.pantry.bread || 0) > 0) { const e = Math.min(hh.pantry.bread, want - fed); hh.pantry.bread -= e; fed += e; }
+      if (fed < want && (hh.pantry.grain || 0) > 0) { const e = Math.min(hh.pantry.grain * 8, want - fed); hh.pantry.grain -= e / 8; fed += e; }   // home-baked loaves
       const ratio = want ? fed / want : 1; m.hunger = Math.max(0, Math.min(3, m.hunger + (1 - ratio) - .3));
       if (m.hunger > 1) m.hp = Math.max(5, m.hp - 8 * m.hunger); else m.hp = Math.min(100, m.hp + 6 + (hh.home.tier || 0) + Math.max(0, (S.islands[hh.home.island]?.fx?.healthNet || 0) * .3));
       m.tired = 0;
@@ -623,7 +794,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   // ---- stats: every person's stat line comes from their body (age, trade, training), their kit and their experience ----
   S.difficulty = 'medium';
   const bodyOf = p => p.kind === 'child' ? 'child' : p.kind === 'elder' ? 'elder' : p.hero ? 'champion' : p.gladiator ? ((p.wins || 0) >= 5 ? 'champion' : 'gladiator') : (p.slew || 0) >= 2 ? 'champion'
-    : p.hh.kind === 'pirate' ? 'pirate' : /hunter|venator/.test(p.tag) ? 'hunter' : /vigil|guard|watch|soldier/.test(p.tag) ? 'guard' : /sailor|nauta|fisher|stevedore|diver|shipwright/.test(p.tag) ? 'sailor'
+    : p.hh.kind === 'pirate' || p.hh.kind === 'raider' ? 'pirate' : /hunter|venator/.test(p.tag) ? 'hunter' : /vigil|guard|watch|soldier/.test(p.tag) ? 'guard' : /sailor|nauta|fisher|stevedore|diver|shipwright/.test(p.tag) ? 'sailor'
     : /miner|farmer \(colonus|porter|smith|mason|builder|groom|shepherd|swineherd|muleteer|quarry|tanner|caulker|vintner|presser|stevedore/.test(p.tag) ? 'labourer' : 'civilian';
   S.bodyOf = bodyOf;
   S.line = p => {
@@ -692,7 +863,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     const L = S.line(p), keep = new Set(['tunic', 'sandals', 'tools']); if (L.weaponAt >= 0) keep.add(p.inv[L.weaponAt][0]);
     const mi = p.inv.findIndex(e => e[0] && ITEM[e[0]]?.miss && itemName([e[0], 1, e[2]]) === L.missile); if (mi >= 0) keep.add(p.inv[mi][0]);
     const seen = new Set(); const extra = p.inv.filter(([it]) => { if (!(isWeapon(it) || isArmour(it)) || ITEM[it].beast) return false; if (!keep.has(it) && isWeapon(it)) return true; if (isArmour(it)) { const sl = ITEM[it].slot; if (seen.has(sl)) return true; seen.add(sl); } return false; });
-    for (const e of extra.slice(0, 2)) { const v = Math.round(worth(e[0], e[2]) * .5); p.purse += v; p.inv.splice(p.inv.indexOf(e), 1); const fence = p.hh.kind === 'pirate' ? S.places.find(L => L.black) : null; if (fence) { (fence.loot ||= []).push(e[0]); fence.cash -= v; } }
+    for (const e of extra.slice(0, 2)) { const v = Math.round(worth(e[0], e[2]) * .5); p.purse += v; p.inv.splice(p.inv.indexOf(e), 1); const fence = p.hh.kind === 'pirate' ? S.places.find(L => L.black && !L.raider) : p.hh.kind === 'raider' ? S.places.find(L => L.black && L.raider) : null; if (fence) { (fence.loot ||= []).push(e[0]); fence.cash -= v; } }
   }
 
   // ---- debt: the mine or the gladiator school ----
@@ -739,7 +910,7 @@ export function createSociety(W, picks, markers, opts = {}) {
 
   // ---- pirates: now and then they seize a merchant for ransom and sell the cargo on the black market ----
   S.raid = () => {
-    const cove = S.places.find(L => L.black); if (!cove) return;
+    const cove = S.places.find(L => L.black && !L.raider); if (!cove) return;
     const pirates = S.people.filter(p => p.hh.kind === 'pirate' && p.kind === 'adult' && p.hp > 40);
     const victims = S.people.filter(p => p.kind === 'adult' && p.state !== 'captive' && p.state !== 'debt' && p.job && /merchant|porter|fisher|clerk/.test(p.job.trade));
     if (!victims.length || !pirates.length) return;
@@ -754,17 +925,52 @@ export function createSociety(W, picks, markers, opts = {}) {
       if (r.died || v.state === 'home' && v.hp <= 5) return;
     }
     const ransom = 20 * AUREUS, cargo = pick(['wine', 'oil', 'cloth', 'pottery', 'garum']);
-    v.state = 'captive'; v.ransom = ransom; v.captiveAt = cove; v.heldSince = S.day;
+    v.state = 'captive'; v.ransom = ransom; v.captiveAt = cove; v.heldSince = S.day; v.heldBy = 'pirates';
     cove.stock[cargo] = (cove.stock[cargo] || 0) + 30; cove.sells = [...new Set([...cove.sells, cargo])];
     const lost = v.inv.filter(([it]) => it !== 'tunic'); v.inv = v.inv.filter(i => !lost.includes(i)); for (const [it] of lost) (cove.loot ||= []).push(it);
     pr.purse += Math.max(0, v.purse); v.purse = 0;
     say(`Pirates under ${pr.name} seized ${v.name} with a cargo of ${GOODS[cargo].name.toLowerCase()}. They want a ransom of ${fmt(ransom)}. The cargo is on sale at the black market.`, 'pirate', v);
   };
+  // ---- raiders: out of the northern wilds they fall on lonely farms and workplaces, take what they can carry and sometimes a captive ----
+  S.landRaid = () => {
+    const camp = S.places.find(L => L.black && L.raider); if (!camp) return;
+    const raiders = S.people.filter(p => p.hh.kind === 'raider' && p.kind === 'adult' && p.hp > 40 && p.state !== 'captive');
+    if (raiders.length < 2) return;
+    const targets = S.places.filter(L => L.island === 'atlantis' && !L.public && !L.raider && !L.pirate && (L.farm || L.herd || L.outdoor || L.onsite) && Math.hypot(L.x - camp.x, L.z - camp.z) < 1300);
+    if (!targets.length) return;
+    const T = pick(targets), band = raiders.sort(() => rnd() - .5).slice(0, 2 + Math.floor(rnd() * Math.min(5, raiders.length - 1))), chief = band[0];
+    S.stats.landRaids = (S.stats.landRaids || 0) + 1; S.lastRaid = { at: T, band, day: S.day, t: S.t };
+    const able = p => p.kind === 'adult' && p.hp > 40 && p.state !== 'captive' && p.state !== 'debt';
+    const fort = S.places.filter(L => L.fort).flatMap(L => L.workers).filter(able);
+    const fortNear = S.places.some(L => L.fort && Math.hypot(L.x - T.x, L.z - T.z) < 700);
+    const side = [...T.workers.filter(able).slice(0, 4), ...(fortNear && rnd() < .6 ? fort.slice(0, 3) : [])];
+    if (side.length) {
+      const r = S.fight(side, band, 'fighting off raiders', true, { ground: 'scrub' });
+      if (r.winSide.includes(side[0]) || r.winSide.some(x => side.includes(x))) { say(`Raiders under ${chief.name} came down on the ${T.title.toLowerCase()}, but ${side[0].name.split(',')[0]}${side.length > 1 ? ` and ${side.length - 1} others` : ''}${fortNear && side.some(x => fort.includes(x)) ? ', with soldiers from the frontier fort,' : ''} drove them off${r.fallen.some(x => band.includes(x)) ? ' and left raiders dead in the fields' : ''}.`, 'pirate', side[0]); return; }
+    }
+    // what they carry off: goods from the stores, animals from the pens, coin from the strongbox
+    const took = [];
+    const goods = Object.entries(T.stock).filter(([k, q]) => q >= 1 && GOODS[k]).sort((a, b) => b[1] * GOODS[b[0]].base - a[1] * GOODS[a[0]].base).slice(0, 2);
+    for (const [k, q] of goods) { const n = Math.min(q, Math.ceil(q * .6)); T.stock[k] -= n; camp.stock[k] = (camp.stock[k] || 0) + n; camp.sells = [...new Set([...camp.sells, k])]; took.push(`${Math.round(n)} ${GOODS[k].name.toLowerCase()}`); }
+    if (T.herd) for (const a of ['sheep', 'goats', 'pigs', 'cattle']) if ((T.herd[a] || 0) >= 2) { const n = Math.min(T.herd[a] - 1, 2 + Math.floor(rnd() * 3)); T.herd[a] -= n; camp.stock[a] = (camp.stock[a] || 0) + n; took.push(`${n} ${a}`); break; }
+    const coin = Math.floor(Math.max(0, T.cash) * .4); if (coin > 0) { T.cash -= coin; chief.purse += coin; took.push(fmt(coin)); }
+    let cap = '';
+    const vs = T.workers.filter(p => p.state !== 'captive' && p.kind === 'adult' && p.status !== 'enslaved' && p.hp > 5);
+    if (vs.length && rnd() < .35) { const v = pick(vs); v.state = 'captive'; v.ransom = 8 * AUREUS; v.captiveAt = camp; v.heldSince = S.day; v.heldBy = 'raiders'; cap = ` and took ${v.name} into the hills for a ransom of ${fmt(v.ransom)}`; }
+    say(`Raiders under ${chief.name} fell on the ${T.title.toLowerCase()} and carried off ${took.length ? took.join(', ') : 'what little they found'}${cap}. The stolen goods are on sale at the raiders' camp.`, 'pirate', chief);
+    for (const p of band) p.goRaid = T;
+  };
+  function raiderRecruits() {
+    const homes = S.households.filter(h => h.kind === 'raider'); if (!homes.length) return;
+    const n = S.people.filter(p => p.hh.kind === 'raider' && p.kind === 'adult').length, cap = homes.length * 3;
+    const poor = S.islands.atlantis.fx?.orderNet < 0 ? .6 : .3;
+    if (n < cap && rnd() < poor) { const hh = pick(homes), p = person(hh, rnd() < .9 ? 'm' : 'f', 18 + Math.floor(rnd() * 22), 'adult'); p.tag = 'raider'; S.stats.recruits = (S.stats.recruits || 0) + 1; if (rnd() < .4) say(`${p.name} ran off to the raiders in the northern wilds: a deserter, a runaway or a ruined farmer.`, 'pirate', p); }
+  }
   function ransoms() {
     for (const v of S.people) {
       if (v.state !== 'captive') continue;
-      if (v.hh.savings > v.ransom) { v.hh.savings -= v.ransom; v.captiveAt.cash += v.ransom; v.state = 'home'; v.respawn = true; say(`The family of ${v.name} paid ${fmt(v.ransom)} and the pirates let ${v.sex === 'f' ? 'her' : 'him'} go.`, 'pirate', v); }
-      else if (S.day - v.heldSince > 3) { S.spend(v.hh.home.island, v.ransom, 'ransoms'); v.captiveAt.cash += v.ransom; v.state = 'home'; v.respawn = true; say(`The governor paid ${fmt(v.ransom)} from the treasury to free ${v.name} from the pirates.`, 'pirate', v); }
+      if (v.hh.savings > v.ransom) { v.hh.savings -= v.ransom; v.captiveAt.cash += v.ransom; v.state = 'home'; v.respawn = true; say(`The family of ${v.name} paid ${fmt(v.ransom)} and the ${v.heldBy || 'pirates'} let ${v.sex === 'f' ? 'her' : 'him'} go.`, 'pirate', v); }
+      else if (S.day - v.heldSince > 3) { S.spend(v.hh.home.island, v.ransom, 'ransoms'); v.captiveAt.cash += v.ransom; v.state = 'home'; v.respawn = true; say(`The governor paid ${fmt(v.ransom)} from the treasury to free ${v.name} from the ${v.heldBy || 'pirates'}.`, 'pirate', v); }
     }
   }
 
@@ -772,7 +978,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   S.beasts = Object.fromEntries(Object.entries(CREATURES).map(([k, c]) => [k, { ...c, alive: true, hp: 100, n: c.pack || 1, inv: [[c.weapon, 1], ...c.loot.map(l => [l, 1])], purse: 0, slain: 0, kills: 0, day: 0 }]));
   const pack = B => Array.from({ length: B.n || 1 }, (_, i) => ({ key: B.key, name: B.name, weapon: B.weapon, hp: i ? 100 : B.hp, line: S.beastLine(B) }));
   S.party = (B, size) => {
-    const able = p => p.kind === 'adult' && p.hp > 60 && p.state !== 'captive' && p.state !== 'debt' && p.status !== 'enslaved' && !p.hh.kind?.match(/pirate/);
+    const able = p => p.kind === 'adult' && p.hp > 60 && p.state !== 'captive' && p.state !== 'debt' && p.status !== 'enslaved' && !p.hh.kind?.match(/pirate|raider/);
     const sea = B.sea, pool = S.people.filter(p => able(p) && (p.hero || p.gladiator || /hunter|vigil|guard/.test(p.tag) || (sea && /sailor|fisher|nauta/.test(p.tag)) || S.line(p).atk >= 9 || (p.slew || 0) > 0));
     return pool.map(p => [p, S.line(p).power + (p.hh.home.island === B.island ? 20 : 0) + rnd() * 20]).sort((a, b) => b[1] - a[1]).slice(0, size).map(x => x[0]);
   };
@@ -838,10 +1044,17 @@ export function createSociety(W, picks, markers, opts = {}) {
       if (rnd() > .15) continue; const def = u.def, st = def.stats; if (!st || def.ship) continue;
       const targets = Object.values(W2).filter(B => B.alive && !B.sea && !B.peaceful && B.island === 'atlantis');
       const pirates = S.people.filter(p => p.hh.kind === 'pirate' && p.kind === 'adult' && p.hp > 30);
+      const raiders = S.people.filter(p => p.hh.kind === 'raider' && p.kind === 'adult' && p.hp > 30 && p.state !== 'captive');
+      if (raiders.length > 4 && rnd() < .4) {
+        const P2 = power({ ...st, rank: u.exp || 0 }, menOf(def) / 10), res = autoresolve(P2, raiders.reduce((a, p) => a + S.line(p).power, 0), rnd), camp = S.places.find(L => L.black && L.raider);
+        if (res.winner === 'a') { const n = Math.max(1, Math.round(raiders.length * res.lossLoser)); for (const p of raiders.slice(0, n)) S.die(p, null, `when the ${def.name} stormed the raiders' camp`); if (camp) { const back = Object.entries(camp.stock).filter(([, q]) => q >= 1); for (const [k, q] of back) { S.landCatch('atlantis', { [k]: q }, ''); camp.stock[k] = 0; } } u.exp = Math.min(9, (u.exp || 0) + 1); say(`The ${def.name} marched into the northern wilds and stormed the raiders' camp. ${n} raiders fell; the stolen goods went back to market.`, 'army'); }
+        else say(`The raiders ambushed the ${def.name} in the northern wilds and drove them back.`, 'army');
+        continue;
+      }
       const P = power({ ...st, rank: u.exp || 0 }, menOf(def) / 10);
       if (pirates.length > 6 && rnd() < .5) {
         const res = autoresolve(P, pirates.reduce((a, p) => a + S.line(p).power, 0), rnd);
-        if (res.winner === 'a') { const n = Math.max(1, Math.round(pirates.length * res.lossLoser)); const cove = S.places.find(L => L.black); for (const p of pirates.slice(0, n)) S.die(p, null, `when the ${def.name} stormed the cove`); if (cove && cove.loot?.length) { const v = cove.loot.length * 200; S.earn('atlantis', v, 'loot seized from the pirates'); cove.loot = []; } say(`The ${def.name} swept the pirate cove: ${n} pirates fell and their loot went to the treasury.`, 'army'); u.exp = Math.min(9, (u.exp || 0) + 1); }
+        if (res.winner === 'a') { const n = Math.max(1, Math.round(pirates.length * res.lossLoser)); const cove = S.places.find(L => L.black && !L.raider); for (const p of pirates.slice(0, n)) S.die(p, null, `when the ${def.name} stormed the cove`); if (cove && cove.loot?.length) { const v = cove.loot.length * 200; S.earn('atlantis', v, 'loot seized from the pirates'); cove.loot = []; } say(`The ${def.name} swept the pirate cove: ${n} pirates fell and their loot went to the treasury.`, 'army'); u.exp = Math.min(9, (u.exp || 0) + 1); }
         else say(`The pirates beat back the ${def.name} at the cove.`, 'army');
       } else if (targets.length) {
         const B = pick(targets), res = autoresolve(P, CREATURES[B.key].power, rnd);
@@ -884,13 +1097,36 @@ export function createSociety(W, picks, markers, opts = {}) {
     say(`${hh.members[0].name} bought an empty house for ${fmt(cost)} and opened ${/^[AEIOU]/.test(SHOPS[kind].title) ? 'an' : 'a'} ${SHOPS[kind].title.toLowerCase()} there, because ${Object.keys(SHOPS[kind].out)[0] || SHOPS[kind].retail?.[0] ? `${GOODS[Object.keys(SHOPS[kind].out)[0] || SHOPS[kind].retail[0]].name.toLowerCase()} sells well` : 'the street needs one'}.`, 'business', hh.members[0]);
     for (const p of adults()) if (!p.job && p.hh.home.island === L.island && L.workers.length < L.posts && p.status === 'free') seekJob(p);
   }
-  function arrivals() {
-    const open = S.places.filter(L => L.island === 'atlantis' && !L.owner?.city).reduce((a, L) => a + Math.max(0, L.posts - L.workers.length), 0);
-    const empty = S.homes.filter(H => H.vacant && H.island === 'atlantis'); if (open < 6 || !empty.length || rnd() > .5 + (S.islands.atlantis.fx?.growthNet || 0) * .03) return;
-    const H = pick(empty); H.vacant = false; const from = pick(['Corinth', 'Alexandria', 'Massilia', 'Ostia', 'Rhodes', 'Carthage', 'Syracuse', 'Antioch', 'Neapolis']);
-    const hh = household(H, 'poor', { bonus: 400 }); hire(hh); S.stats.arrivals++;
-    say(`A family from ${from} arrived by ship and moved into the empty ${H.name.toLowerCase()}: ${hh.members.map(m => m.name.split(',')[0]).join(', ')}. ${hh.members.find(m => m.job) ? `${hh.members.find(m => m.job).name.split(',')[0]} starts tomorrow as a ${hh.members.find(m => m.job).job.trade}.` : ''}`, 'arrival', hh.members[0]);
+  // ---- arrivals: where posts stand open and nobody local is free to fill them, families come by sea to work (every island) ----
+  //   they move into an empty house, or build one on an open plot (the island's treasury lends the cost, paid back in taxes)
+  function arrivals(first) {
+    for (const id of Object.keys(S.islands)) {
+      const free = p => p.kind === 'adult' && !p.job && !p.domestic && p.status === 'free' && p.age < 60 && !p.hh.kind && p.state !== 'debt' && p.state !== 'captive';
+      const idle = S.people.filter(p => free(p) && p.hh.home.island === id);
+      // the open posts that no free local can reach: a family comes for each, and settles within walking distance of it
+      const lim = L => L.onsite ? 150 : 560;
+      for (const p of idle) seekJob(p);                                   // the locals first
+      const want = S.places.filter(L => L.island === id && !L.raider && !L.pirate && !L.closed && openRole(L)).map(L => [L, L.posts - L.workers.length]).sort((a, b) => b[1] - a[1]);
+      let n = first ? 160 : 5;
+      for (let k = 0; k < want.length * 4 && n > 0 && S.people.length < 1800; k++) {
+        const wk = want[k % want.length]; if (wk[1] <= .5) continue; wk[1] -= 1.6;
+        if (!first && rnd() > .6 + (S.islands[id].fx?.growthNet || 0) * .03) continue;
+        const L = wk[0], dist = q => Math.hypot(q.x - L.x, q.z - L.z);
+        let H = S.homes.filter(h => h.vacant && h.island === id && dist(h) < lim(L)).sort((a, b) => dist(a) - dist(b))[0];
+        if (!H) {
+          let bi = -1, bd = lim(L); S.plots.forEach((q, i) => { if (!q.used && q.island === id) { const d = dist(q); if (d < bd) { bd = d; bi = i; } } });
+          if (bi < 0) continue; const hc = (S.COSTS?.house || 0) / 4;   // a plain settler's house: the city lends the land and a quarter of the cost
+          if (!first) { if (T(id).coins < hc * 6) continue; S.spend(id, hc, 'settlers\' houses'); } S.plots[bi].used = 'house'; H = newHome(S.plots[bi], 'house');
+        }
+        H.vacant = false; n--; const from = pick(['Corinth', 'Alexandria', 'Massilia', 'Ostia', 'Rhodes', 'Carthage', 'Syracuse', 'Antioch', 'Neapolis', 'Tarentum', 'Cyrene', 'Ephesus']);
+        const hh = household(H, 'poor', { bonus: 400 }); hire(hh, true); S.stats.arrivals++;
+        if (first) continue;
+        const w = hh.members.find(m => m.job);
+        say(`A family from ${from} came to ${S.islands[id].name || id} for work and moved into the ${H.name.toLowerCase()}: ${hh.members.map(m => m.name.split(',')[0]).join(', ')}. ${w ? `${w.name.split(',')[0]} starts tomorrow as ${/^[aeiou]/.test(w.job.trade) ? 'an' : 'a'} ${w.job.trade}.` : ''}`, 'arrival', hh.members[0]);
+      }
+    }
   }
+  S.arrivals = arrivals;
   function births() {
     for (const hh of S.households) {
       if (hh.kind || rnd() > .004) continue; const mum = hh.members.find(m => m.sex === 'f' && m.kind === 'adult' && m.age < 40 && m.status === 'free'); if (!mum || hh.members.length > 7) continue;
@@ -929,6 +1165,11 @@ export function createSociety(W, picks, markers, opts = {}) {
         const q = Math.min(short, room); room -= q; total += q;
         I.stock[k] = (I.stock[k] || 0) + q; I.supply[k] = (I.supply[k] || 0) + q; I.imported[k] = q;
         const dues = q * I.prices[k] * .025; S.earn(id, dues, 'harbour dues (portorium)'); shareProfit(q * (sellAt - cost) - dues);
+      }
+      for (const k of ['papyrus', 'incense', 'rice']) {                  // goods no island makes come by sea, when someone wants them
+        const G = GOODS[k], short = (I.lastDemand[k] || 0) * 1.1 - (I.stock[k] || 0) * .5; if (short <= .5 || room <= 0) continue;
+        const q = Math.min(Math.ceil(short), room); room -= q; I.stock[k] = (I.stock[k] || 0) + q; I.supply[k] = (I.supply[k] || 0) + q; I.imported[k] = q;
+        const dues = q * I.prices[k] * .025; S.earn(id, dues, 'harbour dues (portorium)'); shareProfit(q * (I.prices[k] * .92 - G.base * .9) - dues);
       }
       if (total > 50 && rnd() < .3) say(`Merchant ships brought ${Math.round(total)} loads of food from the mainland to ${I.name}, where it sells dearer.`, 'ship');
     }
@@ -984,7 +1225,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     for (const I of Object.values(S.islands)) I.fx = { health: 0, order: 0, law: 0, trade: 0, farming: 0, mining: 0, growth: 0, recruit: 0, defence: 0, games: 0 };
     for (const L of S.places) { if (L.closed) continue; const I = S.islands[L.island]; for (const [k, v] of Object.entries(S.effectsOf(L))) I.fx[k] += v; }
     for (const [id, I] of Object.entries(S.islands)) {
-      const ppl = S.people.filter(p => p.hh.home.island === id), n = ppl.length || 1, hungry = ppl.filter(p => p.hunger > 1).length, pirates = ppl.filter(p => p.hh.kind === 'pirate').length;
+      const ppl = S.people.filter(p => p.hh.home.island === id), n = ppl.length || 1, hungry = ppl.filter(p => p.hunger > 1).length, pirates = ppl.filter(p => p.hh.kind === 'pirate' || p.hh.kind === 'raider').length;
       const f = I.fx; f.people = n;
       const per = n / 100, hs = hungry / n;
       f.healthNet = Math.max(-10, Math.min(10, f.health / per - 3 - hs * 20));
@@ -1040,12 +1281,13 @@ export function createSociety(W, picks, markers, opts = {}) {
     for (const hh of S.households) { eat(hh); debts(hh); }
     for (const p of adults()) { if (p.state === 'debt' || p.state === 'captive' || p.age >= 60 || p.status === 'enslaved' || p.gladiator || p.domestic) continue; if (!p.job || (p.job.owner !== p && rnd() < .12)) seekJob(p, p.job ? true : 'new'); sellLoot(p); }
     for (const p of S.people) if (p.status === 'enslaved') p.peculium += 4;   // a small allowance, tips and side work
-    ransoms(); manumission(); arrivals(); births(); shipping(); imports(); odysseus(); beasts(); pirateRecruits(); upgrades(); patrons(); upkeep(); effects();
+    ransoms(); manumission(); arrivals(); births(); shipping(); imports(); odysseus(); beasts(); pirateRecruits(); raiderRecruits(); upgrades(); patrons(); upkeep(); effects();
     if (S.day % 12 === 0) elections();
     if (rnd() < .5) openBusiness();
-    for (const id of ['atlantis', 'crete']) { const sm = S.summary(id), I2 = S.islands[id], dear = Object.keys(SHOPS).some(k => [...Object.keys(SHOPS[k].out || {}), ...(SHOPS[k].retail || [])].some(g => I2.prices[g] > GOODS[g].base * 1.3)); if ((sm.idle > 8 || dear) && rnd() < .5) S.build(growthPick(id), id); if (sm.empty === 0 && rnd() < .2 && S.plots.some(q => !q.used && q.island === id)) S.adjust('houses', 1, id); }
+    for (const id of Object.keys(S.islands)) { const sm = S.summary(id), I2 = S.islands[id], dear = Object.keys(SHOPS).some(k => [...Object.keys(SHOPS[k].out || {}), ...(SHOPS[k].retail || [])].some(g => I2.prices[g] > GOODS[g].base * 1.3)); if ((sm.idle > 8 || dear) && rnd() < .5) S.build(growthPick(id), id); if (['grain', 'veg', 'fruit', 'bread'].some(g => I2.prices[g] > GOODS[g].base * 1.4) && rnd() < .35 && S.plots.some(q => !q.used && q.island === id && q.farm)) { const r = S.adjust('farms', 1, id); if (/started/.test(r)) say(`Food is dear, so ${r.charAt(0).toLowerCase() + r.slice(1)}`, 'business'); } if (sm.empty === 0 && rnd() < .2 && S.plots.some(q => !q.used && q.island === id)) S.adjust('houses', 1, id); }
     if (S.day % 4 === 0) tributum();
     if (rnd() < .35) S.raid();
+    if (rnd() < .3) S.landRaid();
     say(`Day ${S.day + 1} begins. Bread costs ${fmt(S.islands.atlantis.prices.bread)} a loaf, wheat ${fmt(S.islands.atlantis.prices.grain)} a modius.`, 'day');
   }
   S.tick = (dt) => { S.t += dt / DAY; if (S.t >= 1) { S.t -= 1; newDay(); } };

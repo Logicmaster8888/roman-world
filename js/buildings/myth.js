@@ -205,6 +205,14 @@ export function witchVillage(p, L, S) {
   // the landing
   let best = null; for (let a = 0; a < 6.28 && !best; a += .15) for (let r = 10; r < 50; r += 1) { const x = Math.cos(a) * r, z = Math.sin(a) * r; if (gy(x, z) < sea + .4) { best = [x, z, a]; break; } }
   if (best) marker(g, best[0] * 1.05, best[1] * 1.05, { kind: 'boat' }, sea, -best[2]);
+  // the witches' market, where sailors trade food and wine for charms, and Circe's pigsty (her guests' old companions)
+  const my = at(6, 17), mt = bld(g, 'Witches\' market', 'A few stalls by the landing: fish, bread and wine from passing ships traded for herbs, charms and potions.', 6, 17); mt.position.y = my;
+  for (const s of [-1, 1]) { box(mt, M.wood, s * 2.2, 0, 2.6, 1, .9); box(mt, M.awning2, s * 2.2, 0, 3, 1.6, .08, 2.2); for (const t of [-1, 1]) box(mt, M.wood, s * 2.2 + t * 1.3, 0, .1, .1, 2.2); }
+  work(mt, 0, 1.2, 0, 'sell', Math.PI, { look: WITCH });
+  const py = at(-18, 14), pg = bld(g, 'Pigsty', 'Circe\'s pigsty. In the Odyssey she turned Odysseus\'s crew into swine with a potion, and only the herb moly, a gift from Hermes, saved Odysseus himself.', -18, 14); pg.position.y = py;
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28; box(pg, M.wood, Math.cos(a) * 3, Math.sin(a) * 3, .14, .14, 1.1); }
+  box(pg, M.wood, 0, -2, 3, 1.6, 1.4); roof(pg, M.thatch, 0, -2, 3, 1.6, 1.4, .8);
+  for (let k = 0; k < 4; k++) mk(pg, G.sph, lam(0xd8a0a0), -1.2 + k * .8, .4, .8, .45, .35, .3);
   marker(g, 0, 0, { kind: 'eagle', r: 18, h: 20, c: 0x1c1c24 });
   for (let i = 0; i < 12; i++) { const a = rnd() * 6.28, r = R + rnd() * 14, x = Math.cos(a) * r, z = Math.sin(a) * r; if (gy(x, z) > sea + 2) tree(g, x, z, rnd() < .5 ? 'oak' : 'pine', .8 + rnd() * .4).position.y = gy(x, z); }
 }

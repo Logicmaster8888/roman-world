@@ -79,7 +79,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
   // ---------- open plots where new houses and farms can go ----------
   const plots = [], treeNear = (x, z, r) => trees.some(t => Math.abs(t.x - x) < r && Math.abs(t.z - z) < r);
   // every clear patch on every island: off roads, fields, buildings, trees and steep ground. Each has a price by how close it is to a town.
-  const lands = [{ x: W.island.x, z: W.island.z, r: W.island.r - 60, id: 'atlantis' }, ...(W.isles || []).map(I => ({ ...I, id: I.id }))];
+  const lands = [{ x: W.island.x, z: W.island.z, r: W.island.r - 60, id: 'atlantis' }, ...(W.isles || []).map(I => ({ ...I, id: I.id })), ...(W.lands || []).map(I => ({ ...I, id: 'atlantis' }))];
   const towns = [...W.settlements.map(T => [T.x, T.z, T.tier === 'city' ? 1 : .6]), ...W.sites.filter(s => s.label).map(s => [s.x, s.z, .35])];
   for (const Ld of lands) {
     const round = !Ld.len, step = 28, n = round ? 48 : 24;
@@ -100,8 +100,45 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
   const S = createSociety(W, picks, markers, { door, plots });
   const people = S.people;
   const homeOf = p => p.hh.home;
+  // ---------- seats and standing room: the crowd at the arena, the theatres and every sight is made of the townsfolk who came and paid ----------
+  const at = (m, dx, dz) => { const c = Math.cos(m.ry || 0), s = Math.sin(m.ry || 0); return [m.x + dx * c + dz * s, m.z - dx * s + dz * c]; };
+  const nearestPlace = (m, test, max) => { let best = null, bd = max; for (const L of S.places) if (test(L)) { const d = Math.hypot(L.x - m.x, L.z - m.z); if (d < bd) { bd = d; best = L; } } return best; };
+  for (const m of markers) {
+    if (m.kind !== 'arena' && m.kind !== 'theatre') continue;
+    const L = nearestPlace(m, m.kind === 'arena' ? L => L.arena : L => /actor/.test(L.trade), 90); if (!L) continue;
+    const seats = [];
+    if (m.kind === 'arena') {                                          // eight tiers: the rich at the front, the middling above, standing room at the top
+      const { A, B, ar } = m;
+      for (let k = 0; k < 8; k++) { const f = ar + .06 + k * (1 - ar - .08) / 8 + .012, n = Math.floor(2 * Math.PI * Math.sqrt((A * A + B * B) / 2) * f / .9);
+        for (let i = 0; i < n; i++) { const t = (i + (k % 2) * .5) / n * Math.PI * 2, x = m.x + Math.cos(t) * A * f, z = m.z + Math.sin(t) * B * f; seats.push({ x, z, y: m.y - .3 + 1.6 + k * 1.6, ry: Math.atan2(m.x - x, m.z - z), band: k < 2 ? 0 : k < 6 ? 1 : 2, sit: k < 7 }); } }
+    } else {
+      const [sx, sz] = at(m, m.stage[0], m.stage[1]), R = m.rows.length;
+      m.rows.forEach((row, k) => { const n = Math.floor((m.a1 - m.a0) * row.r / .8);
+        for (let i = 0; i < n; i++) { const ph = m.a0 + (i + .5) / n * (m.a1 - m.a0), [x, z] = at(m, Math.sin(ph) * row.r, Math.cos(ph) * row.r); seats.push({ x, z, y: m.y + row.y - .42, ry: Math.atan2(sx - x, sz - z), band: k < R / 4 ? 0 : k < R * .7 ? 1 : 2, sit: true }); } });
+    }
+    L.seats = (L.seats || []).concat(seats);
+  }
+  // other sights, baths, temples and gardens: their painted crowds give way to the visitors who are really there
+  for (const m of markers) {
+    if (m.kind !== 'crowd') continue;
+    const L = nearestPlace(m, L => L.leisure && !L.market && !L.seats, 45); if (!L) continue;
+    m.claimed = true; const spots = L.seats || (L.seats = []);
+    for (let k = 0; k < Math.max(3, m.n * 1.5); k++) { const r = Math.sqrt(rnd()) * m.r, an = rnd() * 6.28; spots.push({ x: m.x + Math.cos(an) * r, z: m.z + Math.sin(an) * r, y: m.y + .14, ry: rnd() * 6.28, band: 1, sit: !!m.sit, stand: true }); }
+  }
+  function takeSeat(p, L) {
+    const want = S.seatClass(p), list = L.seats; let seat = null;
+    for (let k = 0; k < 24 && !seat; k++) { const q = list[Math.floor(rnd() * list.length)]; if (!q.p && (q.stand || q.band === want || k > 16)) seat = q; }
+    if (!seat) return false;
+    seat.p = p; p.seat = seat; p.seatAt = L; p.x = seat.x; p.z = seat.z; p.y = seat.y; p.ry = seat.ry; p.inside = null; p.plan = 'watch';
+    p.leave = S.showOn(L) ? S.showEnds(L) + rnd() * .012 : S.t + .05 + rnd() * .04; return true;
+  }
+  function leaveSeat(p) {                                              // out through the gate with the rest of the crowd
+    const q = p.seat; if (!q) return; q.p = null; p.seat = null; const D = p.seatAt?.door; if (D) { p.x = D[0]; p.z = D[1]; } p.y = undefined; p.seatAt = null;
+  }
+  S.seated = L => (L.seats || []).filter(q => q.p).length;
   for (const p of people) init(p);
   function init(p) {
+    if (p.seat) leaveSeat(p);
     const H0 = homeOf(p); p.x = H0.door[0]; p.z = H0.door[1]; p.inside = H0; p.path = null; p.plan = 'home'; p.next = 0; p.acc = 0;
     p.sp = p.kind === 'child' ? 1.5 + rnd() * .3 : p.kind === 'elder' ? 1.1 + rnd() * .2 : 1.6 + rnd() * .4; p.lane = (rnd() - .5) * 2.2; p.o = p.seed * .05;
     const c = p.hh.kind === 'pirate' ? [0x3a2a2a, 0x7a2a22, 0x2a3a4a] : p.gladiator ? [0xc9b48a] : p.status === 'enslaved' ? [0xa89a7a, 0x9a8c6c] : p.sex === 'f' && p.kind !== 'child' ? DRESS : TUNIC[p.hh.cls];
@@ -110,6 +147,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
 
   // ---------- walking ----------
   function walkTo(p, x, z, plan, target, face) {
+    if (p.seat) leaveSeat(p);
     const a = nearest(p.x, p.z), b = nearest(x, z), r = a >= 0 && b >= 0 && Math.hypot(p.x - x, p.z - z) > 30 ? route(a, b) : null;
     const pts = [[p.x, p.z]]; if (p.inside?.door) pts.push([p.inside.door[0], p.inside.door[1]]);
     if (r) for (const n of r) pts.push(nodes[n]);
@@ -133,7 +171,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
       case 'work': p.atWork = true; p.inside = (L.outdoor || L.onsite || L.market || L.guard || p.seed < .35) ? null : L; p.wander = [p.x, p.z]; break;
       case 'shop': S.shop(p, L); p.inside = L; p.leave = S.t + .02; break;
       case 'lunch': S.lunch(p, L); p.inside = L; p.leave = S.t + .025; p.lunched = S.day; break;
-      case 'leisure': S.visit(p, L); p.inside = L; p.leave = S.t + .05 + rnd() * .04; break;
+      case 'leisure': S.visit(p, L); if (L.seats?.length && takeSeat(p, L)) break; p.inside = L; p.leave = S.t + .05 + rnd() * .04; break;
       case 'school': S.visit(p, L); p.inside = L; p.leave = .44 + p.o; break;
       case 'doctor': S.shop(p, L); p.inside = L; p.leave = S.t + .03; break;
       case 'debt': p.atWork = true; p.inside = null; p.wander = [p.x, p.z]; break;
@@ -149,15 +187,19 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
     if (p.goHome) { p.goHome = false; p.atWork = false; goHome(p); return; }
     const atHome = p.inside === homeOf(p) && !p.path;
     if (t < .23 + o || t > .86 + o) { if (!atHome && !p.path && p.plan !== 'home') { p.atWork = false; goHome(p); } return; }
-    if (p.leave && t > p.leave && !p.path) { p.leave = 0; if (p.plan === 'lunch' && (p.job || p.office)) { goPlace(p, p.office?.place || p.job, 'work'); return; } if (p.kind === 'child' && p.plan === 'school') { p.plan = 'play'; p.inside = null; walkTo(p, homeOf(p).door[0], homeOf(p).door[1], 'play', null); return; } goHome(p); return; }
+    if (p.leave && t > p.leave && !p.path) { p.leave = 0; if (p.plan === 'lunch' && (p.job || p.office)) { goPlace(p, p.office?.place || p.job, 'work'); return; } if (p.kind === 'child' && p.plan === 'school') { p.plan = 'play'; p.inside = null; walkTo(p, homeOf(p).door[0], homeOf(p).door[1], 'play', null); return; }
+      if ((p.plan === 'watch' || p.plan === 'leisure') && p.kind !== 'child' && p.hh.shopDay !== S.day && t < .84) { p.hh.shopDay = S.day; const F = S.grocer(p); if (F) { goPlace(p, F, 'shop'); return; } }
+      goHome(p); return; }
     if (p.path || p.leave) return;
     if (p.hp < 45 && p.plan !== 'doctor' && p.kind !== 'child' && (p.purse + p.hh.savings) > 40) { const D = S.doctor(p); if (D) { goPlace(p, D, 'doctor'); return; } }
     const work = p.office?.place || p.job;
     if (p.kind === 'adult' && work && !p.domestic) {
-      if (t < .53 + o || (t > .64 && t < .79 + o)) { if (!(p.atWork && p.target === work)) goPlace(p, work, 'work'); return; }
+      const fest = S.festival() && !p.office && !work.arena && !/actor/.test(work.trade) && !work.guard, end = fest ? .6 + o * .4 : .79 + o;   // on festival days work stops early for the games
+      if (t < .53 + o || (t > .64 && t < end)) { if (!(p.atWork && p.target === work)) goPlace(p, work, 'work'); return; }
       if (t < .64 && p.lunched !== S.day) { const F = S.foodStop(p); if (F) { p.atWork = false; goPlace(p, F, 'lunch'); return; } }
-      if (t >= .79 + o) {
+      if (t >= end) {
         p.atWork = false;
+        if (fest && p.outed !== S.day && rnd() < .75) { p.outed = S.day; const Lz = S.leisure(p); if (Lz) { goPlace(p, Lz, 'leisure'); return; } }
         if (p.hh.shopDay !== S.day) { p.hh.shopDay = S.day; const F = S.grocer(p); if (F) { goPlace(p, F, 'shop'); return; } }   // someone buys the family's food on the way home
         const Lz = rnd() < .3 && S.leisure(p); if (Lz) goPlace(p, Lz, 'leisure'); else goHome(p); return;
       }
@@ -169,13 +211,14 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
       if (t < .8) { if (atHome || p.plan === 'home') { p.inside = null; p.plan = 'play'; p.wander = [homeOf(p).door[0], homeOf(p).door[1]]; } return; }
       if (p.plan === 'play') goHome(p); return;
     }
-    // homemakers, elders, household servants: the morning shopping, an afternoon out
+    // homemakers, elders, household servants: the morning shopping, an errand, an afternoon out
     if (t > .3 + o && t < .5 && p.hh.shopDay !== S.day && p.kind !== 'child') { p.hh.shopDay = S.day; const F = S.grocer(p); if (F) { goPlace(p, F, 'shop'); return; } }
-    if (t > .56 && t < .7 && p.outed !== S.day && rnd() < .5) { p.outed = S.day; const Lz = S.leisure(p); if (Lz) { goPlace(p, Lz, 'leisure'); return; } }
+    if (t > .5 && t < .56 && p.errand !== S.day && rnd() < .25) { p.errand = S.day; const E = S.errand(p); if (E) { goPlace(p, E, 'shop'); return; } }
+    if (t > .56 && t < .7 && p.outed !== S.day && rnd() < (S.festival() ? .85 : .5)) { p.outed = S.day; const Lz = S.leisure(p); if (Lz) { goPlace(p, Lz, 'leisure'); return; } }
   }
 
   // ---------- drawing ----------
-  const CAP = 1600;
+  const CAP = 2000;
   const bodyG = new THREE.CylinderGeometry(.17, .3, 1.15, 6).translate(0, .575, 0), headG = new THREE.SphereGeometry(.16, 6, 5).translate(0, 1.33, 0);
   const inst = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, CAP); m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
   const body = inst(bodyG, new THREE.MeshLambertMaterial({ color: 0xffffff })), head = inst(headG, new THREE.MeshLambertMaterial({ color: 0xffffff }));
@@ -207,6 +250,10 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
     const dr = door(Hm.x, Hm.z, { box }); Hm.pick = idx; Hm.door = dr;
     const e = S.byPick.get(idx) || {}; if (Hm.households) e.home = Hm; if (L) { e.place = L; L.door = dr; L.pick = idx; } S.byPick.set(idx, e);
   };
+  // the first wave of settlers: families come for the open posts and build on open plots (now that houses can be drawn)
+  S.arrivals?.(true);
+  // open farmland with no farm on it gets one: a family clears the plot, builds a farmhouse and sows it
+  for (const [id, n] of [['atlantis', 6], ['crete', 3]]) for (let k = 0; k < n; k++) S.adjust?.('farms', 1, id);
   S.onRemove = Hm => { const g = builtMeshes.get(Hm); if (g) { scene.remove(g); builtMeshes.delete(Hm); } if (Hm.pick >= 0 && picks[Hm.pick]) picks[Hm.pick].box.makeEmpty(); };
 
   // the merchant fleet on the sea lane, as many ships as the planner says
@@ -269,10 +316,10 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
     // draw
     const n = shown.length;
     for (let i = 0; i < n; i++) {
-      const p = shown[i], gy = ground(p.x, p.z); p.y = p.y === undefined || Math.abs(p.y - gy) > 3 ? gy : p.y + (gy - p.y) * Math.min(1, dt * 6);
-      const s = p.kind === 'child' ? .6 + Math.min(p.age, 14) * .022 : 1, walking = !!p.path || p.moving, bob = walking ? Math.abs(Math.sin(time * 7 + p.seed * 9)) * .06 : 0;
+      const p = shown[i], q = p.seat; if (q) p.y = q.y; else { const gy = ground(p.x, p.z); p.y = p.y === undefined || Math.abs(p.y - gy) > 3 ? gy : p.y + (gy - p.y) * Math.min(1, dt * 6); }
+      const s = p.kind === 'child' ? .6 + Math.min(p.age, 14) * .022 : 1, walking = !!p.path || p.moving, bob = walking ? Math.abs(Math.sin(time * 7 + p.seed * 9)) * .06 : q && !q.stand && S.showOn(p.seatAt) ? Math.max(0, Math.sin(time * 8 + p.seed * 9)) * .07 : 0;
       let ox = 0, oz = 0; if (p.path) { const c = Math.cos(p.ry || 0), sn = Math.sin(p.ry || 0); ox = c * p.lane; oz = -sn * p.lane; }
-      o3.position.set(p.x + ox, p.y + bob, p.z + oz); o3.rotation.set(0, p.ry || 0, 0); o3.scale.setScalar(s); o3.updateMatrix();
+      o3.position.set(p.x + ox, p.y + bob, p.z + oz); o3.rotation.set(0, p.ry || 0, 0); o3.scale.set(s, q?.sit ? s * .8 : s, s); o3.updateMatrix();
       body.setMatrixAt(i, o3.matrix); head.setMatrixAt(i, o3.matrix); body.setColorAt(i, col.set(p.color)); head.setColorAt(i, col.set(p.skin));
       if ((p.plan === 'home' && p.lastBuy && p.path) || p.plan === 'shop') { o3.position.set(p.x + ox + Math.cos(p.ry || 0) * .3, p.y + bob + .75, p.z + oz - Math.sin(p.ry || 0) * .3); o3.updateMatrix(); }
       else o3.scale.setScalar(0), o3.updateMatrix();

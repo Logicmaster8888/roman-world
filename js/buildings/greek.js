@@ -138,7 +138,7 @@ export function greekTheater(p, L) {
   box(g, M.white2, cx + 8.5, 0, 4, R * 1.5, 7); box(g, M.marble, cx + 6.2, 0, 1.4, R * 1.2, 1.3);
   colonnade(g, cx + 6.3, -R * .55, cx + 6.3, R * .55, 10, 1.3, 4.2, .3);
   roof(g, M.roofA, cx + 8.5, 0, 4, R * 1.5, 7, 1.2);
-  marker(g, cx - R * .5, 0, { kind: 'crowd', r: R * .45, n: 25, sit: true }, .5 + rows * .25);
+  marker(g, cx, 0, { kind: 'theatre', rows: Array.from({ length: rows }, (_, i) => ({ r: 7 + i * 1.05, y: .5 + i * .5 })), a0: Math.PI + .08, a1: Math.PI * 2 - .08, r0: 7, stage: [6.3, 0, 1.3] });   // seats for the audience
 }
 
 // Greek agora: market square framed by stoas, with an altar, a fountain and stalls.

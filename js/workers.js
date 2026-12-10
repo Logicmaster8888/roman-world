@@ -37,6 +37,7 @@ export const LK = {
   farmer: { tunic: [0xd8c9a0, 0xb8a888, 0x8a6a42, 0x7b8a4a], helmet: 'cap', capColor: 0xc8a860 },
   sailor: { tunic: [0xd8c9a0, 0xb8a888, 0x8a9aa8, 0x5c6f8f] },
   pirate: { tunic: [0x5a2a2a, 0x2a2420, 0x6b4a2e, 0x8a3a2a, 0x3a3a4a], helmet: 'cap', capColor: 0x9c3324, sword: true, shield: 'small', shieldColor: [0x6b4a2e, 0x2a2420] },
+  raider: { tunic: [0x4a3a2a, 0x5a4a32, 0x3a3226, 0x6b5a3a], cloak: 0x3a2a1e, helmet: 'cap', capColor: 0x2a2018, spear: 2.2, shield: 'small', shieldColor: [0x5a3e28, 0x3a2a1e] },
   captain: { tunic: 0x6e2a5a, cloak: 0x9c3324, helmet: 'cap', capColor: 0x2a2420, sword: true },
   militia: { tunic: [0xd8c9a0, 0x8a6a42, 0x9c4a2f, 0x5c6f8f, 0x7b8a4a], armour: 0x6b5a48, helmet: 'bronze', shield: 'aspis', shieldColor: [0xb5883e, 0x9c3324, 0x2d4f7a, 0xe2d7b8], spear: 2.2 },
   witch: { tunic: [0x2a3a2a, 0x3a2a4a, 0x1f1f2a, 0x4a2a2a, 0x2a2a3a], cloak: 0x1a1a22, helmet: 'cap', capColor: 0x1a1a22, staff: true },
@@ -171,7 +172,7 @@ export function createWork(scene, W, ground, markers, H = ground) {
     for (const row of m.rows) {
       const n = Math.floor((m.a1 - m.a0) * row.r / .8);
       for (let i = 0; i < n; i++) {
-        if (rnd() > .17) continue;
+        continue;                                                       // the audience are real citizens now (citizens.js)
         const ph = m.a0 + (i + .5) / n * (m.a1 - m.a0), [x, z] = at(m, Math.sin(ph) * row.r, Math.cos(ph) * row.r);
         T.seats.push({ x, z, y: m.y + row.y - .42, ry: Math.atan2(sx - x, sz - z), f: mkFig(LOOKS.citizen), ph: rnd() * 6 });
       }

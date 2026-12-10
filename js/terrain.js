@@ -19,6 +19,7 @@ function raw(x, z, W) {
   const a = Math.atan2(dz, dx), rc = I.r + (fbm(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9, 4) - .5) * 140;
   h -= sm(rc - 130, rc + 30, d) * (h + 16);
   for (const S of W.isles || []) h = Math.max(h, isleH(x, z, S));
+  for (const S of W.lands || []) h = Math.max(h, isleH(x, z, S));                // regions joined to Atlantis (the northern wilds)
   return h;
 }
 // Other islands (world.js `isles`): long islands with a spine of peaks, like Crete.
@@ -37,7 +38,7 @@ function isleH(x, z, S) {
 export function bounds(W) {
   if (W._B) return W._B;
   const I = W.island, B = { x0: I.x - W.size / 2, x1: I.x + W.size / 2, z0: I.z - W.size / 2, z1: I.z + W.size / 2 };
-  for (const S of W.isles || []) {
+  for (const S of [...(W.isles || []), ...(W.lands || [])]) {
     const c = Math.cos(S.ry || 0), s = Math.sin(S.ry || 0), a = S.len / 2 * 1.2, b = S.wid / 2 * 1.3;
     for (const [u, v] of [[a, b], [a, -b], [-a, b], [-a, -b]]) {
       const x = S.x + u * c + v * s, z = S.z - u * s + v * c;
@@ -170,7 +171,8 @@ export const slope = (H, x, z) => { const e = 2; return Math.hypot(H(x + e, z) -
 
 // Farm fields in a ring around each settlement (and any site with `farmland`). Returns 0 (none) or a field kind:
 // 1 wheat, 2 vines, 3 fallow, 4 olives. `fields: [..]` on a settlement or site sets its own mix.
-export const farms = W => (W._farms ??= [...W.settlements, ...(W.sites || []).filter(s => s.farmland)]);
+//   the farm villas come first: the ring of fields closest round a villa belongs to that villa, the wider town rings take the rest
+export const farms = W => (W._farms ??= [...(W.sites || []).filter(s => s.farmland && s.type === 'villa'), ...W.settlements, ...(W.sites || []).filter(s => s.farmland && s.type !== 'villa')]);
 const beachSites = W => (W._beaches ??= (W.sites || []).filter(s => s.type === 'beach'));
 // Ground already taken: every settlement and site (with a margin) and the aqueduct's line. Fields and wild trees keep off it.
 export function occupied(W, x, z) {
@@ -291,9 +293,12 @@ export function buildRoad(scene, pts) {
 // Countryside trees: forests on hills, scattered cypress and pines, cypress rows along roads.
 export function scatterTrees(H, W, trees, roads) {
   const B = bounds(W), n = Math.round(9000 * (B.x1 - B.x0) * (B.z1 - B.z0) / (W.size * W.size));
+  // paths drawn as sites (the mountain stairs, boardwalks) keep their verges clear too
+  const paths = (W.sites || []).filter(s => s.pts), segD = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+  const onPath = (x, z) => paths.some(s => s.pts.some((q, i) => i > 0 && segD(x, z, s.pts[i - 1], q) < 8));
   for (let i = 0; i < n; i++) {
     const x = B.x0 + 20 + rnd() * (B.x1 - B.x0 - 40), z = B.z0 + 20 + rnd() * (B.z1 - B.z0 - 40), h = H(x, z);
-    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || occupied(W, x, z) || field(W, x, z) || slope(H, x, z) > .8 || W._roadD(x, z) < 9) continue;
+    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || occupied(W, x, z) || field(W, x, z) || slope(H, x, z) > .8 || W._roadD(x, z) < 9 || onPath(x, z)) continue;
     const forest = fbm(x * .008 + 7, z * .008) > .55;
     if (!forest && rnd() > .12) continue;
     trees.push({ x, z, y: h, type: forest ? (rnd() < .6 ? 'pine' : 'oak') : (rnd() < .5 ? 'cypress' : 'olive'), s: .8 + rnd() * .6 });

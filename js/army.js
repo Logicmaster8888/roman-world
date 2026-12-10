@@ -191,7 +191,7 @@ export function createArmy(scene, W, ground, markers) {
     const pairs = [['murmillo', 'thraex'], ['retiarius', 'secutor'], ['thraex', 'secutor'], ['murmillo', 'retiarius']];
     pairs.forEach((p, i) => fights.push({ cx: arena.x + (i % 2 ? 1 : -1) * arena.a * .42, cz: arena.z + (i < 2 ? -1 : 1) * arena.b * .38, th: rnd() * 6, dir: rnd() < .5 ? 1 : -1, lunge: 0, who: 0, next: 1 + rnd() * 3, a: p[0], b: p[1], fa: mkFig(LOOKS[p[0]]), fb: mkFig(LOOKS[p[1]]), ref: mkFig(LOOKS.referee) }));
     const { A, B, ar } = arena;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 0; k++) {                                         // the fans are real citizens now (citizens.js)
       const f = ar + .06 + k * (1 - ar - .08) / 8 + .012, n = Math.floor(2 * Math.PI * Math.sqrt((A * A + B * B) / 2) * f / .8);
       for (let i = 0; i < n; i++) {
         if (rnd() < .3) continue;

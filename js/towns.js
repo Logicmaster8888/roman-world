@@ -15,11 +15,12 @@ import * as Hg from './buildings/heights.js';
 import * as Cs from './buildings/coast.js';
 import * as Cr from './buildings/crafts.js';
 import * as My from './buildings/myth.js';
+import * as In from './buildings/industry.js';
 import { dressStreets } from './buildings/streets.js';
 import * as DT from './buildings/details.js';
 
 // Every builder a settlement's `special` map (or a site's `type`) can name. Add new building types here.
-export const BUILDERS = { ...R, ...Gk, ...C, ...Hb, ...F, ...Nb, ...Tr, ...Lm, ...Td, ...Mn, ...Hg, ...Cs, ...Cr, ...My };
+export const BUILDERS = { ...R, ...Gk, ...C, ...Hb, ...F, ...Nb, ...Tr, ...Lm, ...Td, ...Mn, ...Hg, ...Cs, ...Cr, ...My, ...In };
 
 // Grid city on terraces stepping down to the sea (east). Blocks are P metres; main roads cross at the forum.
 function city(T, root) {

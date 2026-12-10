@@ -243,6 +243,7 @@ export function buildingCard(S, e) {
     if (L.sells?.length) kv('Sells', L.sells.map(k => `${GOODS[k].name} ${fmt(S.islands[L.island].prices[k], true)}`).join(', '));
     if (L.service) kv('Service', `${L.service} at ${fmt(S.islands[L.island].prices['svc_' + L.service], true)}`);
     if (L.ticket != null) kv('Entry', L.ticket ? `${fmt(L.ticket)}${L.greek ? ' (two obols, as at a Greek theatre)' : ''}` : 'free tokens (tesserae), paid for by the sponsor of the games');
+    if (L.fields) kv('Fields joined to it', Object.entries(L.fields).filter(([, n]) => n).map(([k, n]) => `${n} ${k === 'wheat' ? 'of wheat' : k === 'vines' ? 'of vines' : k === 'olives' ? 'of olives' : 'lying fallow'}`).join(', ') || 'none yet');
     if (L.herd) kv('Herd', Object.entries(L.herd).map(([k, n]) => `${Math.round(n)} ${GOODS[k].name.toLowerCase()}`).join(', ') + (L.boughtStock ? `. Last bought ${L.boughtStock}` : ''));
     if (L.stalls?.length) kv('Stalls', L.stalls.map(s => `${s.name} (${s.owner.name}, rent ${fmt(s.rent, true)} a day)`).join('; '));
     if (L.loot?.length) kv('Loot for sale', L.loot.slice(-6).join(', '));

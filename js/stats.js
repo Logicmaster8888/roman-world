@@ -243,19 +243,19 @@ export function autoresolve(powA, powB, r = Math.random) {
 // ---------- the economic classes: daily income and spend (asses), and the highest rank they buy as a matter of course ----------
 export const CLASSES = {
   peasant: { name: 'Peasant or villager', income: 15, expense: 12, cap: 2,
-    wants: [['tools', 1], ['clothes', 0], ['shoes', 0], ['tools', 3], ['garum', 3], ['cloth', 3], ['cattle', 6]] },
+    wants: [['tools', 1], ['clothes', 0], ['shoes', 0], ['tools', 3], ['garum', 3], ['cloth', 3], ['cattle', 6], ['votives', 0], ['charms', 1], ['honey', 1], ['svc_writing', 2]] },
   labourer: { name: 'Labourer, porter or docker', income: 22, expense: 19, cap: 3,
-    wants: [['meal', 0], ['clothes', 0], ['shoes', 1], ['meat', 3], ['shoes', 3], ['svc_bath', 3]] },
+    wants: [['meal', 0], ['clothes', 0], ['shoes', 1], ['meat', 3], ['shoes', 3], ['svc_bath', 3], ['garlands', 0], ['votives', 0], ['charms', 1], ['svc_training', 2]] },
   artisan: { name: 'Artisan or craftsman', income: 40, expense: 28, cap: 5,
-    wants: [['tools', 2], ['clothes', 1], ['tools', 4], ['glass', 3], ['vases', 4], ['tools', 5], ['jewellery', 6]] },
+    wants: [['mules', 5], ['tools', 2], ['clothes', 1], ['tools', 4], ['glass', 3], ['vases', 4], ['tools', 5], ['jewellery', 6], ['svc_writing', 2], ['bronzeware', 3], ['svc_exchange', 1], ['scrolls', 5]] },
   merchant: { name: 'Merchant or shopkeeper', income: 55, expense: 38, cap: 7,
-    wants: [['clothes', 2], ['wine', 3], ['glass', 4], ['purple', 6], ['perfume', 6], ['signets', 7], ['jewellery', 7]] },
+    wants: [['mules', 4], ['clothes', 2], ['wine', 3], ['glass', 4], ['purple', 6], ['perfume', 6], ['signets', 7], ['jewellery', 7], ['svc_escort', 3], ['svc_storage', 2], ['svc_exchange', 1], ['svc_counsel', 4], ['bronzeware', 4]] },
   soldier: { name: 'Soldier, guard or fighter', income: 30, expense: 18, cap: 6,
-    wants: [['wine', 0], ['meat', 3], ['weapons', 3], ['helmets', 3], ['shields', 4], ['armour', 4], ['weapons', 6], ['horses', 6]] },
+    wants: [['tack', 4], ['wine', 0], ['meat', 3], ['weapons', 3], ['helmets', 3], ['shields', 4], ['armour', 4], ['weapons', 6], ['horses', 6], ['charms', 1], ['svc_repair', 3], ['lavaBlades', 6]] },
   specialist: { name: 'Specialist: doctor, teacher, priest or performer', income: 45, expense: 27, cap: 7,
-    wants: [['clothes', 2], ['wine', 3], ['paintings', 4], ['perfume', 5], ['horses', 6], ['statues', 7]] },
+    wants: [['clothes', 2], ['wine', 3], ['paintings', 4], ['perfume', 5], ['horses', 6], ['statues', 7], ['scrolls', 3], ['svc_horoscope', 4], ['crystals', 7], ['herbs', 0]] },
   elite: { name: 'Aristocrat, magistrate or patron', income: 110, expense: 70, cap: 8,
-    wants: [['wine', 4], ['meat', 4], ['horses', 6], ['purple', 6], ['paintings', 7], ['statues', 7], ['jewellery', 8], ['dogs', 5]] },
+    wants: [['tack', 5], ['wine', 4], ['meat', 4], ['horses', 6], ['purple', 6], ['paintings', 7], ['statues', 7], ['jewellery', 8], ['dogs', 5], ['svc_counsel', 4], ['bronzeware', 5], ['scrolls', 5], ['crystals', 7], ['honey', 2], ['garlands', 1]] },
 };
 // pay grades, after the ratios of Athens and of Diocletian's price edict: 1 for a day labourer
 export const PAY_GRADES = [

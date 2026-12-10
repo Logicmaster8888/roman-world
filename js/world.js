@@ -12,6 +12,10 @@ export const WORLD = {
     { id: 'magi', name: 'Wizard\'s isle', x: -1440, z: -260, len: 230, wid: 170, ry: .5, peaks: [[10, 46, 48]] },
     { id: 'aeaea', name: 'Isle of Witches', x: -1330, z: 1010, len: 300, wid: 210, ry: -.4, peaks: [[-60, 64, 60], [70, 30, 40]] },
   ],
+  // Regions joined to Atlantis by land: the northern wilds, forest and high moor where the raiders hide.
+  lands: [
+    { id: 'wilds', name: 'The Northern Wilds', x: -660, z: -880, len: 920, wid: 450, ry: .05, peaks: [[-300, 70, 120], [60, 105, 120], [330, 55, 90]] },
+  ],
   settlements: [
     {
       id: 'atlantis', name: 'Atlantis', tier: 'city', x: 0, z: 0, r: 172, farmland: 250, walkers: 220, patrols: 8,
@@ -67,10 +71,11 @@ export const WORLD = {
     { type: 'agoge', label: 'Spartan agoge', x: -960, z: 40, r: 55 },
     { type: 'pirateCove', label: 'Pirate cove', x: -1075, z: 190, r: 30, flat: false, ry: -Math.PI / 2 },
     { type: 'huntingLodge', label: 'Hunting lodge', x: -790, z: -470, r: 10, flat: false, pad: 26 },
-    { type: 'villa', x: -300, z: 470, r: 26, ry: 1 }, { type: 'villa', x: -40, z: 460, r: 26 },
-    { type: 'villa', x: -480, z: 410, r: 26, ry: .4 }, { type: 'villa', x: -700, z: 430, r: 26 },
-    { type: 'villa', x: -900, z: 250, r: 26, ry: 2 }, { type: 'villa', x: -560, z: -420, r: 26, ry: 1.2 },
-    { type: 'villa', x: -760, z: -330, r: 26 },
+    // farm villas, each with its own ring of fields (wheat, vines, fallow, olives) joined to it
+    { type: 'villa', x: -300, z: 470, r: 26, ry: 1, farmland: 90 }, { type: 'villa', x: -40, z: 460, r: 26, farmland: 90 },
+    { type: 'villa', x: -480, z: 410, r: 26, ry: .4, farmland: 90 }, { type: 'villa', x: -700, z: 430, r: 26, farmland: 90 },
+    { type: 'villa', x: -900, z: 250, r: 26, ry: 2, farmland: 90 }, { type: 'villa', x: -560, z: -420, r: 26, ry: 1.2, farmland: 90 },
+    { type: 'villa', x: -760, z: -330, r: 26, farmland: 90 },
     // Crete
     { type: 'knossos', label: 'Palace of Knossos', x: -290, z: 1400, r: 72, farmland: 170, fields: [4, 2, 4, 1, 4] },
     { type: 'labyrinth', label: 'Labyrinth', x: -110, z: 1430, r: 52, cells: 23 },
@@ -87,7 +92,34 @@ export const WORLD = {
     { type: 'stairway', label: 'Mountain stairs', x: -420, z: 0, r: 2, flat: false, pts: [[-290, 0], [-548, 0]] },
     { type: 'springLake', label: 'Spring lake', x: -462, z: -186, r: 20, cliff: 8 },
     // horses on the western plains
+    // workplaces for every trade (industry.js): each buys its inputs and sells what it makes
+    { type: 'winery', label: 'Winery', x: -240, z: -560, r: 40 },
+    { type: 'oliveFarm', label: 'Olive farm', x: -660, z: -380, r: 40 },
+    { type: 'ironMine', label: 'Iron mine', x: -700, z: -160, r: 16, cliff: 6, ry: -.86 },
+    { type: 'copperMine', label: 'Copper mine', x: -660, z: 200, r: 16, cliff: 6, ry: 1.17 },
+    { type: 'silverMine', label: 'Silver mine', x: -490, z: -240, r: 16, cliff: 6, ry: -1.9 },
+    { type: 'smelter', label: 'Smelter', x: -830, z: -100, r: 20 },
+    { type: 'foundry', label: 'Bronze foundry', x: -830, z: 120, r: 14 },
+    { type: 'lavaForge', label: 'Forge of Vulcan', x: -560, z: -100, r: 16, cliff: 6 },
+    { type: 'quarry', label: 'Marble quarry', x: -450, z: -120, r: 22, cliff: 6, ry: -2.42 },
+    { type: 'masonYard', label: 'Stonemasons\' yard', x: -490, z: -290, r: 16 },
+    { type: 'terraceFarm', label: 'Terrace farm', x: -420, z: 190, r: 24, flat: false },
+    { type: 'terraceFarm', label: 'Terrace farm', x: -640, z: -200, r: 24, flat: false },
+    { type: 'kilns', label: 'Potters\' kilns', x: -610, z: 330, r: 20 },
+    { type: 'glassworks', label: 'Glassworks', x: -480, z: 310, r: 14 },
+    { type: 'fullery', label: 'Fullery', x: -540, z: -250, r: 14 },
+    { type: 'apiary', label: 'Apiary', x: -600, z: 520, r: 14 },
+    { type: 'ropewalk', label: 'Ropewalk', x: -160, z: -520, r: 26 },
+    { type: 'dyeWorks', label: 'Dye works', x: -1150, z: -150, r: 18 },
+    { type: 'saltPans', label: 'Salt pans', x: -460, z: 630, r: 26 },
+    // the northern wilds: a fort on the land bridge, and the raiders' camp up in the hills
+    { type: 'frontierFort', label: 'Frontier fort', x: -650, z: -660, r: 22 },
+    { type: 'raidersCamp', label: 'Raiders\' camp', x: -830, z: -960, r: 30, flat: false },
+    // the wizards' quarter beside their camp, and a hill village on Crete
+    { type: 'wizardQuarter', label: 'Wizards\' quarter', x: -1490, z: -290, r: 22, flat: false },
+    { type: 'hamlet', label: 'Archanes', x: -730, z: 1440, r: 34 },
     { type: 'horseFarm', label: 'Horse farm', x: -900, z: -400, r: 46 },
+    { type: 'horseMarket', label: 'Horse market', x: -710, z: -480, r: 20 },
     { type: 'wildHorses', label: 'Wild horses', x: -1000, z: -200, r: 4, flat: false, range: 130 },
     // beside the naval harbour: the navy yard on the north shore and the sailors' training camp
     { type: 'navyYard', label: 'Navy yard', x: 60, z: -446, r: 26, flat: false },
@@ -138,9 +170,12 @@ export const WORLD = {
     { name: 'Knossos road', from: [-390, 1286], via: [[-340, 1306]], to: [-280, 1326] },
     { name: 'Labyrinth road', from: [-216, 1452], to: [-166, 1430] },
     { name: 'Ludus road', join: 'South road', from: [-19, 233], via: [[-6, 290]], to: [12, 330] },
+    { name: 'Horse fair lane', join: 'Hunters\' track', from: [-724, -511], to: [-718.6, -499.1] },
     { name: 'Horse road', join: 'Hunters\' track', from: [-780, -480], via: [[-795, -490], [-822, -480], [-842, -447]], to: [-852, -420] },
     { name: 'Sailors\' road', join: 'Naval road', from: [-36, -290], to: [-46, -404] },
     { name: 'Mine road', join: 'Epidaurus road', from: [-760, 372], via: [[-745, 300], [-790, 250]], to: [-800, 206] },
+    { name: 'Vineyard road', join: 'Tibur road', from: [-245, -472], to: [-240, -517] },
+    { name: 'Frontier road', join: 'Hunters\' track', from: [-640, -545], via: [[-646, -600]], to: [-650, -636] },
     { name: 'Sparta road', join: 'Mine road', from: [-790, 250], via: [[-850, 230], [-878, 150]], to: [-905, 64] },
   ],
   // Sea lanes: ships sail back and forth along these, resting at each end.
@@ -152,6 +187,6 @@ export const WORLD = {
     { kind: 'dolphins', x: 390, z: 120, r: 70, n: 6 },
     { kind: 'dolphins', x: -1250, z: 620, r: 80, n: 5 },
     { kind: 'whirlpool', x: -700, z: 980, r: 26 },
-    { kind: 'odysseus', pts: [[470, -60], [380, -620], [-200, -900], [-1050, -760], [-1560, -420], [-1560, 120], [-1300, 640], [-1130, 840], [-900, 1000], [-560, 1060], [-80, 1090], [330, 900], [520, 560], [520, 200]] },
+    { kind: 'odysseus', pts: [[470, -60], [380, -620], [120, -1260], [-700, -1320], [-1300, -1180], [-1560, -420], [-1560, 120], [-1300, 640], [-1130, 840], [-900, 1000], [-560, 1060], [-80, 1090], [330, 900], [520, 560], [520, 200]] },
   ],
 };
