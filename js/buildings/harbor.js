@@ -1,6 +1,7 @@
 // harbor.js: waterfront buildings (warehouses, bazaar), the harbour works (quay, piers, moles, lighthouse,
 // cranes), the round war harbour, and ship models.
 import { THREE, M, TX, rnd, pick, box, cyl, roof, column, colonnade, steps, bld, lot, tree, mk, G, marker } from '../kit.js';
+import * as DT from './details.js';
 import { courtRing } from './roman.js';
 import { goods } from './civic.js';
 
@@ -69,6 +70,12 @@ export function harborWorks(p, L, S) {
   for (let z = -zr + 3; z < zr; z += 6) cyl(g, M.dark, q1 - .8, z, .3, .7);                     // bollards
   for (const z of [-zr + 20, -40, 50, 92]) crane(g, q1 - 3, z, 0);
   shipyard(g, sea, q0, q1, zr);
+  // the customs house: every cargo landed pays the portorium before it leaves the quay
+  const cu = bld(g, 'Customs house', 'Statio portorii. Goods landed here paid the portorium, a harbour due of about 2.5 percent of their value (the quadragesima). Merchants queue with their manifests; the clerk weighs, counts and takes the coin for the treasury.', q0 + 3, 75);
+  box(cu, M.plaster, 0, 0, 3.6, 6, 3.4); roof(cu, M.roofA, 0, 0, 3.6, 6, 3.4, 1.2);
+  box(cu, M.wood, 3.9, 0, .9, 2.6, .9); mk(cu, G.sph, M.gold, 3.9, .95, .6, .16, .12, .16);
+  for (const s of [-1, 1]) goods(cu, 5.5, s * 5, 5, 1.2);
+  marker(g, q0 + 7.5, 75, { kind: 'pay', n: 7, look: 'citizen', clerk: 'master', amount: 40, what: 'harbour dues from a merchant' }, .1, Math.PI / 2);
   for (let i = 0; i < 14; i++) goods(g, q0 + 4 + rnd() * 12, -zr + 10 + rnd() * (zr + 40), 5, 1.5);
   // timber piers with moored ships
   const piers = [-110, -60, -5, 50, 105];
@@ -123,7 +130,8 @@ function shipyard(p, sea, q0, q1, zr) {
     for (const x of [-7, 2]) for (const sd of [-1, 1]) marker(ramp, x, sd * 2.7, { kind: 'work', job: 'wright' }, 0, sd > 0 ? Math.PI : 0);
   }
   box(y, M.plaster2, q0 + 6, 140, 10, 34, 5); roof(y, M.roofC, q0 + 6, 140, 10, 34, 5, 2);
-  for (let i = 0; i < 5; i++) for (let k = 0; k < 4 - (i % 2); k++) mk(y, G.col, M.wood, q0 + 13 + k * .5, .25, 112 + i * 2.4, .25, 6, .25).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4 - (i % 2); k++) mk(y, G.col, M.wood, q0 + 13 + k * .5, .25, 158 + i * 2.4, .25, 6, .25).rotation.x = Math.PI / 2;
+  DT.shipArch(p, (q0 + q1) / 2, 119, 0, 0, q1 - q0 - 2);
   const m = bld(p, 'Harbour market', 'Waterfront market by the shipyard: fresh fish, rope, sailcloth, pitch, amphorae of wine and oil straight off the ships.', 0, 0);
   const awn = [M.awning, M.awning2, M.ochre, M.green, M.purple];
   for (let z = 58; z < 118; z += 5.5) for (const x of [q0 + 4.5, q0 + 11]) {
@@ -174,6 +182,7 @@ function hullGeo(L, H, Wd, rise) {
   g.computeVertexNormals(); return g;
 }
 const sailMat = new THREE.MeshLambertMaterial({ map: TX.sail, side: THREE.DoubleSide });
+const pirateSail = new THREE.MeshLambertMaterial({ color: 0x2a2228, side: THREE.DoubleSide });
 const hulls = {};
 // small fishing boat: open hull, short mast with the sail furled, oars shipped, a basket of fish
 function makeBoat() {
@@ -189,8 +198,8 @@ function makeBoat() {
 }
 export function makeShip(type = 'merchant') {
   if (type === 'boat') return makeBoat();
-  const s = new THREE.Group(), tri = type === 'trireme', war = type === 'galley' || tri;
-  const L = tri ? 35 : war ? 30 : 18, Wd = tri ? 4.8 : war ? 4.2 : 6, H = tri ? 2.8 : war ? 2.2 : 3;
+  const s = new THREE.Group(), tri = type === 'trireme', pir = type === 'pirate', war = type === 'galley' || pir || tri;
+  const L = tri ? 35 : pir ? 24 : war ? 30 : 18, Wd = tri ? 4.8 : war ? 4.2 : 6, H = tri ? 2.8 : war ? 2.2 : 3;
   hulls[type] ??= hullGeo(L, H, Wd, war ? 1.2 : 2.2);
   const hull = new THREE.Mesh(hulls[type], war ? M.dark : M.wood); hull.position.y = H / 2 - .6; s.add(hull);
   mk(s, G.box, M.wood, 0, H - .6, 0, L * .8, .15, Wd * .8);
@@ -207,11 +216,12 @@ export function makeShip(type = 'merchant') {
     const st = mk(s, G.box, M.wood, -L / 2 + .5, H, 0, .3, 2.6, .3); st.rotation.z = .6;
     s.userData.oars = { L: L * .62, Wd, H };
   } else {
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(war ? 8.4 : 10.5, war ? 6 : 8), sailMat);
+    const sail = new THREE.Mesh(new THREE.PlaneGeometry(war ? 8.4 : 10.5, war ? 6 : 8), pir ? pirateSail : sailMat);
+    if (pir) { mk(s, G.box, M.red, 0, 12, .9, .05, .6, 1.6); mk(s, G.sph, M.red, .2, 7.4, 0, 1.1, 1.1, .1).rotation.y = Math.PI / 2; }
     sail.position.set(war ? .2 : 1.2, war ? 7.4 : 8.4, 0); sail.rotation.y = Math.PI / 2; s.add(sail);
   }
   if (war && !tri) {
-    for (let i = -10; i <= 10; i += 1.4) for (const sd of [-1, 1]) { const o = mk(s, G.box, M.wood, i, H - 1.2, sd * (Wd / 2 + 1.6), .12, .12, 4); o.rotation.x = sd * .35; }
+    for (let i = -L / 3; i <= L / 3; i += 1.4) for (const sd of [-1, 1]) { const o = mk(s, G.box, M.wood, i, H - 1.2, sd * (Wd / 2 + 1.6), .12, .12, 4); o.rotation.x = sd * .35; }
     mk(s, G.box, M.bronze, L / 2 + .6, 0, 0, 2, .7, .7);
     mk(s, G.box, M.red, 0, H - .5, 0, L * .7, .5, .12).position.z = Wd / 2 - .3;
   } else if (!war) {

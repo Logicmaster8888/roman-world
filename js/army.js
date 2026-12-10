@@ -70,6 +70,7 @@ export function drawMan(F, L, f, x, y, z, ry, p = {}) {
   if (sh && p.mounted) F.put('disc', sc, x, yy, z, ry, -.36, base + .65, 0, .36, .52, .06, 0, 0, Math.PI / 2);
   else if (sh === 'scutum') F.put('box', sc, x, yy, z, ry, -.08, .18, .36, .66, 1.02, .1);
   else if (sh === 'aspis') F.put('disc', sc, x, yy, z, ry, -.1, .86, .38, .47, .47, .08);
+  if (sh === 'aspis' && L.emblem === 'lambda' && !p.mounted) { F.put('box', 0x9c3324, x, yy, z, ry, -.22, .66, .43, .06, .5, .02, 0, -.24); F.put('box', 0x9c3324, x, yy, z, ry, .02, .66, .43, .06, .5, .02, 0, .24); }
   else if (sh === 'small') F.put('disc', sc, x, yy, z, ry, 0, .92, .3, .3, .3, .06);
   else if (sh === 'pelte') F.put('pelte', sc, x, yy, z, ry, -.24, .86, .3, .33, .33, .05);
   else if (sh === 'oval') F.put('disc', sc, x, yy, z, ry, -.12, .74, .36, .38, .58, .07);
@@ -90,7 +91,7 @@ export function drawMan(F, L, f, x, y, z, ry, p = {}) {
   if (L.net) F.put('disc', 0xc8b890, x, yy, z, ry, -.38, base + .6, .15, .45, .45, .02, 0, 0, Math.PI / 2);
   if (L.staff) F.put('pole', WOOD, x, yy, z, ry, .3, .05, .25, 1, 1.6, 1, .2);
 }
-function drawHorse(F, c, x, y, z, ry, ph, moving) {
+export function drawHorse(F, c, x, y, z, ry, ph, moving) {
   F.put('box', c, x, y, z, ry, 0, .85, 0, .56, .62, 1.75);
   F.put('box', c, x, y, z, ry, 0, 1.2, .78, .3, .78, .4, .55);
   F.put('box', c, x, y, z, ry, 0, 1.62, 1.22, .24, .3, .6, .35);
@@ -202,7 +203,7 @@ export function createArmy(scene, W, ground, markers) {
   let roar = 0;
 
   // ---- initial garrison so the grounds are busy from the start ----
-  for (const t of ['legionaries', 'archers', 'ala', 'scorpio', 'hoplites', 'phalangites', 'peltasts', 'companions']) spawn(t, true);
+  for (const t of ['legionaries', 'archers', 'ala', 'scorpio', 'hoplites', 'spartans', 'peltasts', 'companions']) spawn(t, true);
   launchShip(true);
 
   function updateUnit(u, dt, time) {

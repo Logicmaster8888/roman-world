@@ -11,9 +11,15 @@ import * as Tr from './buildings/training.js';
 import * as Lm from './buildings/landmarks.js';
 import * as Td from './buildings/trades.js';
 import * as Mn from './buildings/minoan.js';
+import * as Hg from './buildings/heights.js';
+import * as Cs from './buildings/coast.js';
+import * as Cr from './buildings/crafts.js';
+import * as My from './buildings/myth.js';
+import { dressStreets } from './buildings/streets.js';
+import * as DT from './buildings/details.js';
 
 // Every builder a settlement's `special` map (or a site's `type`) can name. Add new building types here.
-export const BUILDERS = { ...R, ...Gk, ...C, ...Hb, ...F, ...Nb, ...Tr, ...Lm, ...Td, ...Mn };
+export const BUILDERS = { ...R, ...Gk, ...C, ...Hb, ...F, ...Nb, ...Tr, ...Lm, ...Td, ...Mn, ...Hg, ...Cs, ...Cr, ...My };
 
 // Grid city on terraces stepping down to the sea (east). Blocks are P metres; main roads cross at the forum.
 function city(T, root) {
@@ -64,31 +70,65 @@ function city(T, root) {
   }
   // fountains at some crossings
   for (let i = -N + 1; i < N; i++) for (let j = -N + 1; j < N; j++) if (i && j && rnd() < .12) C.fountain(level(Hc(i)), i * P, j * P, .55);
+  dressStreets(root, T, { N, P, E, Hc, hw, xa, used });
   cityWalls(root, T, N, P, E, Hc, xa);
 }
 
-// Land walls on the north, west and south; the east side opens onto the harbour.
+// Land walls on the north, west and south; the east side opens onto the harbour. A stone plinth, pilasters,
+// a marble string course and a crenellated parapet; towers with arrow slits, fighting tops and tiled loggias,
+// banners and hung shields. The city militia walks the wall-walks and archers keep watch from the towers.
 function cityWalls(root, T, N, P, E, Hc, xa) {
-  const r = E + 8, Wd = 3;
-  const seg = (x0, x1, z, h) => { if (x1 - x0 < .5) return; box(root, M.wall, (x0 + x1) / 2, z, x1 - x0, Wd, h);
-    for (let x = x0 + 1.2; x < x1 - .6; x += 2.4) box(root, M.wall, x, z + Math.sign(z) * 1.1, 1.2, .8, 1.2, h); };
-  const tower = (x, z, h, w = 6.5) => { box(root, M.wall, x, z, w, w, h + 3.5); roof(root, M.roofC, x, z, w, w, h + 3.5, 2.6); };
+  const r = E + 8, Wd = 3, X = T.x, Z = T.z;
+  const merlons = (x0, x1, z, h, out) => { for (let x = x0 + 1.2; x < x1 - .6; x += 2.4) box(root, M.wall, x, z + out * 1.25, 1.3, .55, 1.3, h + .9); };
+  const seg = (x0, x1, z, h) => {
+    if (x1 - x0 < .5) return; const out = Math.sign(z);
+    box(root, M.stone, (x0 + x1) / 2, z, x1 - x0, Wd + 1.4, 1.4, Hc(Math.floor(((x0 + x1) / 2 + 3.1) / P)) - .6);
+    box(root, M.wall, (x0 + x1) / 2, z, x1 - x0, Wd, h);
+    box(root, M.marble, (x0 + x1) / 2, z, x1 - x0, Wd + .5, .35, h - 1.6);                     // string course
+    box(root, M.wall, (x0 + x1) / 2, z + out * 1.25, x1 - x0, .55, .9, h);                    // parapet
+    box(root, M.wall, (x0 + x1) / 2, z - out * 1.3, x1 - x0, .4, .6, h);                      // inner rail
+    merlons(x0, x1, z, h, out);
+    for (let x = x0 + 4; x < x1 - 2; x += 8) box(root, M.stone, x, z + out * (Wd / 2 + .15), .9, .3, h - 1.6);   // pilasters
+  };
+  const tower = (x, z, h, w = 6.5, loggia = true, out = Math.sign(z)) => {
+    const t = bld(root, 'Wall tower', 'A tower of the land walls. Archers and catapults shot from its upper storey and fighting top; the arrow slits are splayed inside so a man can aim left and right.', x, z);
+    const top = h + 4.5;
+    box(t, M.stone, 0, 0, w + 1.2, w + 1.2, 1.6, h - 9.4);
+    box(t, M.wall, 0, 0, w, w, top);
+    box(t, M.marble, 0, 0, w + .5, w + .5, .4, h - 1.6); box(t, M.marble, 0, 0, w + .7, w + .7, .5, top - .1);
+    for (const [fx, fz, ry] of [[0, 1, 0], [1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2], [0, -1, Math.PI]]) for (const yy of [h - 5, h + 1.4]) for (const k of [-1.4, 1.4]) {
+      const sx = fx * (w / 2 + .02) + (fz ? k : 0), sz = fz * (w / 2 + .02) + (fx ? k : 0);
+      mk(t, G.box, M.dark, sx, yy, sz, .26, 1.5, .26, ry);
+    }
+    for (let k = 0; k < 4; k++) for (let i = -1; i <= 1; i++) { const a = k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); box(t, M.wall, c * (w / 2 - .3) - s * i * 2, s * (w / 2 - .3) + c * i * 2, 1.1, 1.1, 1.2, top + .4); }
+    if (loggia) { for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(t, M.wall, a * (w / 2 - .7), b * (w / 2 - .7), .7, .7, 3, top + .4); roof(t, M.roofC, 0, 0, w - .6, w - .6, top + 3.4, 2.4); mk(t, G.sph, M.gold, 0, top + 5.9, 0, .3, .4, .3); }
+    else marker(t, 0, 0, { kind: 'work', job: 'watch', look: 'archers' }, top + .4, out > 0 ? 0 : Math.PI);
+    box(t, M.red, 0, out * (w / 2 + .06), 1.6, .08, 4.5, h - 6.5); box(t, M.gold, 0, out * (w / 2 + .08), 1.7, .1, .25, h - 2);   // banner
+    DT.shieldWall(t, 0, out * (w / 2 + .05), h - 3.2, 3, out > 0 ? 0 : Math.PI, 1.6);
+  };
+  const walk = (pts, n = 1) => { for (let k = 0; k < n; k++) marker(root, pts[0][0], pts[0][1], { kind: 'work', job: 'stroll', look: 'militia', path: pts.map(([x, z]) => [X + x, Z + z]), lift: 7.9 }, 0); };
   for (const s of [-1, 1]) {
-    const z = s * r, wall = bld(root, 'City wall', 'Land wall with towers. The sea side is guarded by the harbour moles.', 0, 0);
+    const z = s * r;
+    bld(root, 'City wall', 'The land wall: about 10 m high, stone faced over a rubble core, with a wall-walk behind a crenellated parapet. The city militia, citizens in their own armour, stand watch here in turns. The sea side is guarded by the harbour moles.', 0, 0);
     for (let i = -N; i < N; i++) {
       const h = Hc(i) + 8, x0 = Math.max(xa(i), -r), x1 = i === N - 1 ? E + 6 : xa(i + 1);
       if (x0 < -6 && x1 > 6) { seg(x0, -6, z, h); seg(6, x1, z, h); } else if (x1 <= -6 || x0 >= 6) seg(x0, x1, z, h); else if (x1 > 6) seg(6, x1, z, h); else seg(x0, -6, z, h);
-      if ((i + N) % 2 === 0 && Math.abs(i * P) > 12) tower(x0 + 1, z, h);
+      if ((i + N) % 2 === 0 && Math.abs(i * P) > 12) tower(x0 + 1, z, h, 6.5, (i + N) % 4 === 0);
     }
     tower(E + 6, z, Hc(N - 1) + 8, 8);
     gate(root, 0, z, Hc(0), s < 0 ? 'North gate' : 'South gate', 0);
+    walk([[-r + 6, z], [-60, z]]); walk([[-50, z], [-12, z]]); walk([[12, z], [70, z]]); walk([[80, z], [E, z]]);
   }
   const hW = Hc(-N) + 8, x = -r;
   for (const [z0, z1] of [[-r, -6], [6, r]]) {
-    box(root, M.wall, x, (z0 + z1) / 2, Wd, z1 - z0, hW);
-    for (let z = z0 + 1.2; z < z1 - .6; z += 2.4) box(root, M.wall, x - 1.1, z, .8, 1.2, 1.2, hW);
+    box(root, M.stone, x, (z0 + z1) / 2, Wd + 1.4, z1 - z0, 1.4, hW - 9.4);
+    box(root, M.wall, x, (z0 + z1) / 2, Wd, z1 - z0, hW); box(root, M.marble, x, (z0 + z1) / 2, Wd + .5, z1 - z0, .35, hW - 1.6);
+    box(root, M.wall, x - 1.25, (z0 + z1) / 2, .55, z1 - z0, .9, hW); box(root, M.wall, x + 1.3, (z0 + z1) / 2, .4, z1 - z0, .6, hW);
+    for (let z = z0 + 1.2; z < z1 - .6; z += 2.4) box(root, M.wall, x - 1.25, z, .55, 1.3, 1.3, hW + .9);
+    for (let z = z0 + 4; z < z1 - 2; z += 8) box(root, M.stone, x - Wd / 2 - .15, z, .3, .9, hW - 1.6);
   }
-  for (let z = -r; z <= r; z += r / 3) if (Math.abs(z) > 10) tower(x, z, hW);
+  for (let z = -r; z <= r; z += r / 3) if (Math.abs(z) > 10) tower(x, z, hW, 6.5, Math.abs(z) > r - 1, -1);
+  walk([[x, -r + 8], [x, -12]]); walk([[x, 12], [x, r - 8]]);
   gate(root, x, 0, Hc(-N), 'Great West Gate', Math.PI / 2, true);
 }
 function gate(root, x, z, y, name, ry, grand = false) {

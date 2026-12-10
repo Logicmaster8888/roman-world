@@ -3,6 +3,7 @@ import { THREE, M, rnd, pick, ROOFS, box, cyl, roof, column, colonnade, steps, b
 import { courtRing } from './roman.js';
 import { statue } from './greek.js';
 import { field, farms, slope, inSettlement } from '../terrain.js';
+import * as DT from './details.js';
 
 export function villa(p, L, S) {
   const g = bld(p, 'Farm villa', 'Villa rustica: the owner\'s house, a barn, a wine press and a threshing floor.', 0, 0, S.ry || 0);
@@ -16,6 +17,17 @@ export function villa(p, L, S) {
   box(g, M.wood, -17, -10, 7, 5, 1.2, .3);                                                     // pen
   marker(g, -12, -22, { kind: 'herd', n: 10 + ((rnd() * 10) | 0), r: 14, animal: rnd() < .6 ? 'sheep' : 'cow' });
   marker(g, 0, 0, { kind: 'crowd', r: 12, n: 4 });
+  // the year's work: oxen threshing on the floor, men treading grapes in the vat, a donkey turning the olive mill, bees
+  marker(g, 15, 11, { kind: 'thresh', r: 3 }, .6);
+  const vat = bld(g, 'Wine press', 'Grapes were trodden by foot in a stone vat (lacus); the juice ran out through a spout into jars, and the skins went under a beam press for a second pressing. Cato says a vineyard of 100 iugera needed a team of 16.', -17, 2);
+  box(vat, M.stone, 0, 0, 4.4, 3.4, 1, .3); box(vat, M.purple, 0, 0, 3.8, 2.8, .1, 1.2); box(vat, M.stone, 2.5, 0, .8, .4, .3, .8);
+  for (let k = 0; k < 4; k++) mk(vat, G.col, M.amphora, 3.2 + (k % 2) * .5, .3, -.6 + ((k / 2) | 0) * 1.2, .22, .8, .22);
+  for (const [x, z] of [[-1, -.6], [.8, .5], [-.2, .7]]) marker(vat, x, z, { kind: 'work', job: 'tread', look: 'farmer' }, 1.15, rnd() * 6);
+  const ml = bld(g, 'Olive mill', 'The trapetum: two half-round millstones turning in a stone basin crushed the olives without breaking the bitter stones. The pulp went to the press; the first, cold pressing gave the best oil, for lamps, cooking, bathing and medicine.', 6, 13.5);
+  mk(ml, G.disc, M.stone, 0, .3, 0, 2.2, .9, 2.2); mk(ml, G.disc, M.dark, 0, .35, 0, 1.8, .9, 1.8); cyl(ml, M.stone, 0, 0, .35, 2, .3);
+  marker(ml, 0, 0, { kind: 'mill', r: 2.6 }, .3);
+  for (let k = 0; k < 6; k++) { const hx = -6 + k * 1.1; mk(g, G.col, M.straw, hx, .3, 15.4, .38, .7, .38); mk(g, G.dome, M.straw, hx, 1, 15.4, .38, .3, .38); }
+  marker(g, -3, 15.4, { kind: 'work', job: 'sell', look: 'farmer' }, .3, Math.PI);
 }
 
 // Roman marching camp: turf rampart and palisade, rows of leather tents, headquarters, and drilling cohorts.
@@ -27,10 +39,19 @@ export function armyCamp(p, L, S) {
   for (let x = -r + 8; x < r - 6; x += 7) for (let z = -r + 8; z < r - 6; z += 6) {
     if (Math.abs(x) < 12 && Math.abs(z) < 12) continue;
     if (Math.abs(x) < 4 || Math.abs(z) < 4) continue;
+    if (Math.abs(x - 20) < 9 && Math.abs(z - 18) < 6) continue;              // the armory
     roof(g, M.cloth, x, z, 3, 4, 0, 2.2, true, 0);
   }
   box(g, M.plaster, 0, 0, 16, 12, 5); roof(g, M.roofA, 0, 0, 16, 12, 5, 2);                     // principia
   for (const s of [-1, 1]) { mk(g, G.col, M.wood, s * 4, 0, 8, .12, 6, .12); mk(g, G.sph, M.gold, s * 4, 6.2, 8, .45, .35, .45); box(g, M.red, s * 4 + .5, 8, 1, .05, 1.3, 4.4); }
+  DT.armoryHut(g, 20, 18, 0, false);
+  for (const s of [-1, 1]) DT.shieldRack(g, s * 10, 9.5, 0, 5, s > 0);
+  for (const [x, z] of [[-9, -9], [10, -9]]) DT.shieldPile(g, x, z, rnd() * 6);
+  // pay day: the paymaster at his table in front of the principia, the men queuing down the via praetoria
+  const pt = bld(g, 'Pay table', 'Pay day. Under Augustus a legionary earned 225 denarii a year, paid in three instalments. Deductions came off first: food, boots, tent, and a sum held back in the standards\' savings bank. Every coin here came from the treasury, and every one of those from the mine and the mint.', 0, 11.4);
+  box(pt, M.wood, 0, 0, 2.6, .9, .9); for (const s of [-1, 1]) mk(pt, G.sph, M.gold, s * .7, .95, 0, .16, .12, .16);
+  box(pt, M.dark, .2, 0, .6, .4, .3, .9);
+  marker(g, 0, 12.1, { kind: 'pay', n: 8, look: 'legionaries', clerk: 'master', amount: -75, what: 'paid to a legionary (a third of his year)' }, 0, 0);
 }
 
 // The Labyrinth of the Minotaur: a walled maze generated from a seed, with the beast's hall at its heart.
@@ -63,11 +84,9 @@ export function labyrinth(p, L, S) {
   for (const s of [-1, 1]) box(g, mat, -half - 3, ez + s * 3.2, 6, 1.6, 8);           // entrance pylons
   box(g, mat, -half - 3, ez, 6, 8, 1.6, 8);
   const h = bld(g, 'The Minotaur', 'The Minotaur, son of Queen Pasiphae and a white bull from the sea. Theseus came here with a ball of thread.', X(mid) + c / 2, Z(mid) + c / 2);
-  box(h, M.stone, 0, 0, 4, 4, 1.2);
-  mk(h, G.col, M.bronze, -.6, 1.2, 0, .35, 2.4, .35); mk(h, G.col, M.bronze, .6, 1.2, 0, .35, 2.4, .35);
-  mk(h, G.col, M.bronze, 0, 3.4, 0, 1, 2.6, .7); mk(h, G.sph, M.bronze, 0, 6.6, .2, .8, .9, 1.1);
-  for (const s of [-1, 1]) { const horn = mk(h, G.cone, M.marble, s * .8, 7, .2, .18, 1.2, .18); horn.rotation.z = -s * .9; }
-  for (const s of [-1, 1]) { const arm = mk(h, G.col, M.bronze, s * 1.3, 4, 0, .28, 2.4, .28); arm.rotation.z = s * .5; }
+  box(h, M.stone, -6, -6, 3, 2, 1); for (let k = 0; k < 9; k++) box(h, M.marble, -7 + (k % 3) * .7, -4.5 + ((k / 3) | 0) * .5, .5, .12, .08, 0).rotation.y = k;   // bones of the tribute
+  mk(h, G.disc, M.straw, 5, .05, 5, 2, .3, 1.6);
+  marker(g, 0, 0, { kind: 'minotaur', n, c, right, down, mid, hall });
 }
 
 // Crops on the farm-field cells round each settlement: wheat tufts, vine rows, olive groves, haystacks.

@@ -3,6 +3,7 @@
 // in local coordinates the street is always toward +z.
 import { THREE, M, ROOFS, rnd, pick, box, cyl, roof, column, colonnade, steps, face, tree, mk, G, marker } from '../kit.js';
 import { goods } from './civic.js';
+import * as Dt from './details.js';
 
 const door = (g, x, z, w = 1.1, h = 2.2, mat = M.dark) => box(g, mat, x, z, w, .12, h);
 const win = (g, x, z, y, w = .7, h = .7) => box(g, M.dark, x, z, w, .1, h, y);
@@ -27,6 +28,8 @@ export function pastasHouse(p, L) {
   if (sd > 2) { box(g, M.mud, W / 2 - sw / 2, fz + sd / 2, sw, sd, 3.4); roof(g, rm, W / 2 - sw / 2, fz + sd / 2, sw, sd, 3.4, 1.1); }
   box(g, M.mud, -sw / 2, D / 2 - .25, W - sw, .5, 2.6);                             // street wall
   door(g, -W / 4, D / 2 + .02, 1.3, 2.3, M.shutter);
+  if (rnd() < .35) Dt.bougainvillea(g, W / 6, D / 2, 2.4, W / 3);
+  if (rnd() < .4) Dt.plant(g, -W / 4 + 1.2, D / 2 + .35, 0, .8);
   box(g, M.dirt, -sw / 2, (fz + D / 2) / 2, W - sw - .6, D / 2 - fz - .6, .08);      // courtyard
   box(g, M.marble, -sw / 2 - .5, (fz + D / 2) / 2, .8, .8, .9);                      // household altar
   cyl(g, M.stone, -W / 2 + 1.4, (fz + D / 2) / 2 + .6, .45, .6);                     // cistern head
@@ -121,6 +124,8 @@ export function taberna(p, L) {
     for (let k2 = 0; k2 < 3; k2++) mk(g, G.sph, pick([M.fruit, M.amphora, M.green, M.cloth, M.ochre]), x - uw * .28 + k2 * .35, 1.05, z0 + D / 2 - .4, .16, .14, .16);
     win(g, x, z0 + D / 2 + .03, 3.9, uw * .4, .7);                                    // loft window
     const aw = mk(g, G.box, pick([M.awning, M.awning2, M.cloth]), x, 3.1, z0 + D / 2 + .9, uw - .3, .06, 1.8); aw.rotation.x = .25;
+    if (rnd() < .3) Dt.sign(g, x + uw / 2 - .4, z0 + D / 2, 3.6);
+    if (rnd() < .25) Dt.stack(g, x + uw * .3, z0 + D / 2 + .45, 2);
   }
   roof(g, rm, 0, z0, W, D, 5.8, 1.6);
   marker(g, 0, d / 2 + 1, { kind: 'crowd', r: W / 3, n: 4 });

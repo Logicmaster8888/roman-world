@@ -3,6 +3,7 @@
 // Countryside sites here sit on natural ground (flat: false): gy(lx, lz) gives the ground height in the site's frame.
 import { THREE, M, rnd, pick, box, cyl, roof, steps, bld, face, tree, mk, G, marker } from '../kit.js';
 import { goods } from './civic.js';
+import * as DT from './details.js';
 
 function grounder(S) {
   const c = Math.cos(S.ry || 0), s = Math.sin(S.ry || 0);
@@ -69,6 +70,18 @@ export function fishingCove(p, L, S) {
   work(g, 0, j0 + 2, deck, 'carry', 0, { load: 'basket', route: [[0, 0], [0, -3], [-2, -4], [10, -1]], floor: 1.5 });
   // fishing boats working offshore
   marker(g, 0, shore + 80, { kind: 'fishboats', n: 4, r: 50 }, sea, 0);
+  // a palisade round the landward side against raiders from the sea, with a gate to the road and a watchtower
+  const pal = bld(g, 'Palisade', 'A stockade of sharpened oak stakes round the cove. Pirates raided small coastal places for slaves and stores, so fishing villages fenced themselves in and kept a lookout.', 0, 0);
+  const zb = shore - 36, xs = 29, stake = (x, z) => { const y = at(x, z); box(pal, M.wood, x, z, .42, .42, 3.1 + rnd() * .5, y - .3); mk(pal, G.cone, M.wood, x, y + 2.9, z, .21, .5, .21); };
+  for (let x = -xs; x <= xs; x += .5) if (Math.abs(x) > 2.4) stake(x, zb);
+  for (const sx of [-xs, xs]) for (let z = zb + .5; z < shore - 2; z += .5) stake(sx, z);
+  for (const x of [-2.6, 2.6]) { const y = at(x, zb); box(pal, M.wood, x, zb, .6, .6, 4.6, y - .3); }
+  box(pal, M.wood, 0, zb, 5.8, .5, .45, at(0, zb) + 4);
+  const tw = new THREE.Group(), tx = xs - 2.5, tz = zb + 2.5; tw.position.set(tx, at(tx, tz), tz); pal.add(tw);
+  for (const [a, b] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) box(tw, M.wood, a, b, .3, .3, 6.6);
+  box(tw, M.wood, 0, 0, 3.2, 3.2, .25, 5.4); for (const [a, b, w, d] of [[0, -1.5, 3.2, .12], [0, 1.5, 3.2, .12], [-1.5, 0, .12, 3.2], [1.5, 0, .12, 3.2]]) box(tw, M.wood, a, b, w, d, .9, 5.6);
+  roof(tw, M.thatch, 0, 0, 3.2, 3.2, 6.6, 1.4);
+  work(tw, 0, .4, 5.65, 'sell', Math.PI, { look: 'hunter' });
 }
 
 // ---------- the city blacksmith (fabrica) ----------
@@ -91,16 +104,26 @@ export function blacksmith(p, L) {
     work(g, fx - 1.1, az, 0, 'striker', Math.PI / 2);
     work(g, fx - 2.2, bz + 3.3, 0, 'bellows', Math.PI);
   }
-  // weapons and tools hung on the back wall
+  // weapons and tools hung on the back wall, shields above them
   for (let i = 0; i < 9; i++) box(g, M.iron, -W / 2 + 2 + i * 1.1, bz + .4, .1, .08, 1.1, 2.4);
-  for (let i = 0; i < 4; i++) { const s = mk(g, G.disc, i % 2 ? M.red : M.bronze, W / 2 - 3 - i * 1.6, 2.8, bz + .45, .6, .1, .6); s.rotation.x = Math.PI / 2; }
-  // the yard: charcoal, iron bars, a grindstone, finished helmets and shields
-  mk(g, G.cone, M.dark, -W / 2 + 3, 0, D / 2 - 4, 2.2, 1.6, 2.2);
+  DT.shieldWall(g, W / 2 - 5.4, bz + .42, 2.8, 4, 0, 1.2);
+  // the yard: charcoal, iron bars, the stages of the work on a long bench, and the finished arms
+  mk(g, G.cone, M.dark, -W / 2 + 2.6, 0, .6, 2, 1.5, 2);
   for (let i = 0; i < 12; i++) box(g, M.iron, -2 + (i % 4) * .3, D / 2 - 6 + ((i / 4) | 0) * .02, .16, 1.4, .1, .1 + ((i / 4) | 0) * .1);
   const gs = mk(g, G.disc, M.stone, 3, .9, D / 2 - 5, .7, .2, .7); gs.rotation.z = Math.PI / 2; box(g, M.wood, 3, D / 2 - 5, 1.2, .4, .5);
   work(g, 3, D / 2 - 3.9, 0, 'grind', Math.PI);
-  box(g, M.wood, 7, D / 2 - 6, 2.4, 1, .9); for (let k = 0; k < 3; k++) mk(g, G.dome, M.iron, 6.2 + k * .8, .9, D / 2 - 6, .25, .25, .25);
-  for (let k = 0; k < 4; k++) { const s = mk(g, G.box, M.red, 9.5, 0, D / 2 - 7 + k * .9, .1, 1.1, .7); s.rotation.z = .2; }
+  const st = bld(g, 'Smith\'s bench', 'The stages of the work, left to right. An iron bloom from the furnace is hammered into bars, a bar is forged into a black blank, ground on the stone and polished into a blade. Bronze starts as a flat disc and is raised over a stake, hour after hour, into a bowl, then a helmet.', -3, 1.2);
+  DT.stagesBench(st, 0, 0);
+  work(g, -3.4, 2.3, 0, 'cut', Math.PI);
+  // armour on stands facing the street: Greek bronze and linen, Roman iron bands and mail
+  const ar = bld(g, 'Armour for sale', 'Four kinds of body armour. A Greek bronze muscle cuirass with a closed Corinthian helmet; a linothorax of glued linen layers with an open Attic helmet; Roman banded iron (lorica segmentata) with an Imperial Gallic helmet; and a Roman mail shirt (lorica hamata) with a bronze Montefortino helmet.', -6.2, 4.4);
+  ['muscle', 'linothorax', 'segmentata', 'mail'].forEach((k, i) => DT.armourStand(ar, -3.6 + i * 2.4, 0, 0, k));
+  const wp = bld(g, 'Weapons for sale', 'Swords: the Greek xiphos with its leaf blade, the curved kopis for chopping, the Roman gladius for stabbing, and the long spatha of the cavalry. Spears: the hoplite\'s dory, the Roman pilum with its long soft iron neck, and the Macedonian sarissa, up to 6 m long.', -4, 10.6);
+  DT.swordRack(wp, -3.2, 0, 0, ['xiphos', 'kopis', 'gladius', 'spatha', 'gladius']);
+  DT.spearRack(wp, 1.4, 0, 0, 9);
+  DT.shieldRack(wp, -6.4, -.2, Math.PI / 2, 4, true);
+  DT.scutum(g, 5.75, .55, 3.4, -Math.PI / 2, .25); DT.scutum(g, 5.75, .55, 4.3, -Math.PI / 2, .25);
+  DT.helmet(g, 3, .9, 4.2, 0, 'gallic'); DT.helmet(g, 3.8, .9, 4.2, 0, 'montefortino'); box(g, M.wood, 3.4, 4.2, 1.8, .7, .9);
   // the smith's house beside the yard
   box(g, M.plaster2, W / 2 - 3.5, D / 2 - 6, 6, 8, 6.5); roof(g, pick([M.roofA, M.roofB]), W / 2 - 3.5, D / 2 - 6, 6, 8, 6.5, 1.6);
   box(g, M.dark, W / 2 - 6.52, D / 2 - 6, .1, 1.1, 2.1);
@@ -161,4 +184,16 @@ export function huntingLodge(p, L, S) {
   mk(g, G.disc, M.dark, -1, at(-1, 4), 4, 1, .1, 1); mk(g, G.sph, M.fire, -1, at(-1, 4) + .2, 4, .4, .3, .4);
   box(g, M.wood, 4, -5, 2.4, 1.8, 1, at(4, -5));                                       // kennel
   marker(g, 0, 0, { kind: 'hunt', r: 95 }, at(0, 0));
+  // the archery range: a shooting line and straw butts with painted faces at 25 m
+  const rg = bld(g, 'Archery range', 'Hunters and archers practise here between hunts. A good archer with a composite bow could hit a man-sized mark at 50 to 60 m; on the hunt most shots were taken well inside 30 m.', 8, 10);
+  for (let k = 0; k < 4; k++) {
+    const z = -3 + k * 2.4, y0 = at(8, 10 + z), tx = 25, ty = at(8 + tx, 10 + z);
+    box(rg, M.dirt, 0, z, 1.2, 1.4, .1, y0 - .05);
+    work(rg, 0, z, y0, 'shoot', Math.PI / 2, { look: k % 2 ? 'archer' : 'archers', dist: tx });
+    const t = new THREE.Group(); t.position.set(tx, ty, z); t.rotation.y = -Math.PI / 2; rg.add(t);
+    for (const s2 of [-1, 1]) { const l = mk(t, G.box, M.wood, s2 * .55, 0, -.3, .1, 1.6, .1); l.rotation.x = .25; }
+    mk(t, G.disc, M.straw, 0, 1.1, 0, .7, .35, .7).rotation.x = Math.PI / 2 - .2;
+    for (const [r, c] of [[.55, M.white], [.38, M.target], [.2, M.white], [.08, M.target]]) mk(t, G.disc, c, 0, 1.1, .36 + (.6 - r) * .02, r, .02, r).rotation.x = Math.PI / 2 - .2;
+  }
+  box(rg, M.wood, -2, -1, .9, .5, .8, at(6, 9)); for (let k = 0; k < 6; k++) mk(rg, G.box, M.wood, -2.2 + k * .08, at(6, 9) + .8, -1, .03, .7, .03);
 }

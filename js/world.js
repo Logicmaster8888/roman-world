@@ -1,15 +1,20 @@
 // world.js: the world as data. To grow the world, add settlements, special districts, sites, roads or aqueducts.
 // Metres; x runs west to east, z runs north to south. The island is round; Atlantis sits on its east coast.
 // Crete lies across the strait to the south, with Knossos, its harbour at Amnisos, and the Labyrinth.
+// The Wizard's isle lies off the west coast and the Isle of Witches to the south-west. `sea` holds the creatures of the old stories and Odysseus's voyage.
 export const WORLD = {
   seed: 11,
   size: 2200,
   island: { x: -560, z: 0, r: 760 },
   // Other islands: long, with a spine of peaks [along, height, spread] (White Mountains, Mount Ida, Mount Dikti).
-  isles: [{ id: 'crete', name: 'Crete', x: -350, z: 1420, len: 1400, wid: 400, ry: 0, peaks: [[-520, 150, 110], [-230, 185, 100], [440, 130, 100]] }],
+  isles: [
+    { id: 'crete', name: 'Crete', x: -350, z: 1420, len: 1400, wid: 400, ry: 0, peaks: [[-520, 150, 110], [-230, 185, 100], [440, 130, 100]] },
+    { id: 'magi', name: 'Wizard\'s isle', x: -1440, z: -260, len: 230, wid: 170, ry: .5, peaks: [[10, 46, 48]] },
+    { id: 'aeaea', name: 'Isle of Witches', x: -1330, z: 1010, len: 300, wid: 210, ry: -.4, peaks: [[-60, 64, 60], [70, 30, 40]] },
+  ],
   settlements: [
     {
-      id: 'atlantis', name: 'Atlantis', tier: 'city', x: 0, z: 0, r: 172, farmland: 250, walkers: 340,
+      id: 'atlantis', name: 'Atlantis', tier: 'city', x: 0, z: 0, r: 172, farmland: 250, walkers: 480, patrols: 8,
       terrace: { N: 5, P: 32, rise: 4.2 },          // 10 x 10 blocks stepping down to the harbour in the east
       // Special districts on the street grid. Key = "blockX,blockZ" (blocks run -5..4, 32 m each).
       special: {
@@ -21,18 +26,22 @@ export const WORLD = {
         '1,-3': { type: 'hephaestion', span: [1, 2] },          // on its hill above the agora
         '2,-3': { type: 'agora', span: [2, 2] },
         '4,-5': { type: 'stoaAttalos', span: [1, 4] },          // closes the agora's east side
-        '-2,-1': { type: 'garden' },
+        '-2,-1': { type: 'towerWinds' },                        // the city's lookout
         // civic centre and Roman quarter (south)
         '1,-1': { type: 'basilica' },
         '1,0': { type: 'macellum' },
         '-2,0': { type: 'baths' },
         '-3,1': { type: 'trajanMarket', span: [2, 2] },
         '-3,3': { type: 'barracks' },
-        '-2,3': { type: 'blacksmith' },
+        '-2,3': { type: 'blacksmith' },                         // the street of military crafts
+        '-1,3': { type: 'leatherWorks' },
+        '0,3': { type: 'armory' },
         '1,2': { type: 'templeBacchus', span: [2, 2] },
         '4,-1': { type: 'bazaar', span: [1, 2] },
         '4,2': { type: 'horrea' }, '4,3': { type: 'horrea' },
         '4,4': { type: 'seaShrine' },
+        '-4,-2': { type: 'governorPalace', span: [2, 2] },
+        '0,-2': { type: 'mint' },                              // the mint and treasury, north of the forum
       },
     },
     { id: 'chora', name: 'Kato Chora', tier: 'village', x: -380, z: 330, r: 46, farmland: 160 },
@@ -53,6 +62,10 @@ export const WORLD = {
     { type: 'epidaurus', label: 'Theatre of Epidaurus', x: -860, z: 440, r: 55, ry: Math.PI },
     { type: 'fishingCove', label: 'Fishing cove', x: -330, z: 640, r: 22, flat: false, ry: .35 },
     { type: 'loggingCamp', label: 'Logging camp', x: -120, z: -420, r: 14, flat: false },
+    { type: 'sawmill', label: 'Sawmill', x: -95, z: -458, r: 16, flat: false },
+    { type: 'mine', label: 'Mine', x: -800, z: 190, r: 16, cliff: 6 },
+    { type: 'agoge', label: 'Spartan agoge', x: -960, z: 40, r: 55 },
+    { type: 'pirateCove', label: 'Pirate cove', x: -1075, z: 190, r: 30, flat: false, ry: -Math.PI / 2 },
     { type: 'huntingLodge', label: 'Hunting lodge', x: -790, z: -470, r: 10, flat: false },
     { type: 'villa', x: -300, z: 470, r: 26, ry: 1 }, { type: 'villa', x: -40, z: 460, r: 26 },
     { type: 'villa', x: -480, z: 410, r: 26, ry: .4 }, { type: 'villa', x: -700, z: 430, r: 26 },
@@ -62,10 +75,52 @@ export const WORLD = {
     { type: 'knossos', label: 'Palace of Knossos', x: -290, z: 1400, r: 72, farmland: 170, fields: [4, 2, 4, 1, 4] },
     { type: 'labyrinth', label: 'Labyrinth', x: -110, z: 1430, r: 52, cells: 23 },
     { type: 'minoanPort', label: 'Amnisos', x: -390, z: 1250, r: 46, flat: false, ry: Math.PI },
+    { type: 'beach', label: 'Crete beach', x: -160, z: 1243, r: 40, flat: false, ry: Math.PI },
+    { type: 'boardwalk', x: -330, z: 1228, r: 2, flat: false, pts: [[-336, 1229], [-308, 1228], [-284, 1227], [-260, 1226], [-236, 1228], [-212, 1231], [-190, 1234]] },
+    // the south coast of Atlantis: clifftop gladiator school, a boardwalk under the cliffs and a beach
+    { type: 'ludus', label: 'Gladiator school', x: 45, z: 330, r: 30, minY: 22, cliff: 8 },
+    { type: 'beach', label: 'Atlantis beach', x: 50, z: 422, r: 42, flat: false, ry: 1.22 },
+    { type: 'boardwalk', label: 'Boardwalk', x: 112, z: 290, r: 2, flat: false, pts: [[160, 208], [138, 222], [127, 236], [122, 250], [119, 264], [116, 280], [111, 294], [106, 308], [100, 320], [94, 332], [88, 344], [83, 356], [78, 368], [72, 380], [66, 392]] },
+    // the mountain: stairs from the Grand entrance up past an inn to the Altar of Zeus on the summit
+    { type: 'summitAltar', label: 'Altar of Zeus', x: -560, z: 0, r: 12, cliff: 8 },
+    { type: 'mountainInn', label: 'Mountain inn', x: -440, z: 24, r: 12, cliff: 6 },
+    { type: 'stairway', label: 'Mountain stairs', x: -420, z: 0, r: 2, flat: false, pts: [[-290, 0], [-548, 0]] },
+    { type: 'springLake', label: 'Spring lake', x: -462, z: -186, r: 20, cliff: 8 },
+    // horses on the western plains
+    { type: 'horseFarm', label: 'Horse farm', x: -900, z: -400, r: 46 },
+    { type: 'wildHorses', label: 'Wild horses', x: -1000, z: -200, r: 4, flat: false, range: 130 },
+    // beside the naval harbour: the navy yard on the north shore and the sailors' training camp
+    { type: 'navyYard', label: 'Navy yard', x: 60, z: -446, r: 26, flat: false },
+    { type: 'sailorCamp', label: 'Sailors\' camp', x: -46, z: -428, r: 22, cliff: 6 },
+    // the Wizard's isle
+    { type: 'wizardTower', label: 'Wizard\'s tower', x: -1440, z: -260, r: 9, cliff: 5 },
+    { type: 'wizardCamp', label: 'Wizard camp', x: -1400, z: -205, r: 12, flat: false },
+    // the Isle of Witches (Aeaea, Circe's island in the Odyssey)
+    { type: 'circeHall', label: 'Hall of Circe', x: -1330, z: 1050, r: 22, cliff: 6 },
+    { type: 'witchVillage', label: 'Witches\' village', x: -1250, z: 960, r: 26, flat: false },
+    { type: 'hecateShrine', label: 'Shrine of Hecate', x: -1405, z: 975, r: 8, cliff: 4 },
+    // the sea of the old stories
+    { type: 'shipwreck', label: 'Shipwreck', x: 330, z: 520, r: 14, flat: false },
+    { type: 'sirens', label: 'Rocks of the Sirens', x: 470, z: 620, r: 10, flat: false },
+    { type: 'charybdis', label: 'Charybdis', x: -700, z: 980, r: 10, flat: false },
+    // statues at gates, harbour, crossroads and landmarks
+    { type: 'monument', who: 'founder', x: -246, z: -18, r: 2, flat: false, ry: -Math.PI / 2 },
+    { type: 'monument', who: 'poseidon', x: 164, z: -184, r: 2, flat: false, ry: Math.PI / 2 },
+    { type: 'monument', who: 'hermes', x: -310, z: 196, r: 2, flat: false, ry: 0 },
+    { type: 'monument', who: 'hermes', x: -36, z: -214, r: 2, flat: false, ry: 0 },
+    { type: 'monument', who: 'nike', x: -270, z: 176, r: 2, flat: false, ry: -2.2 },
+    { type: 'monument', who: 'ares', x: -150, z: -290, r: 2, flat: false, ry: -Math.PI / 2 },
+    { type: 'monument', who: 'artemis', x: -778, z: -462, r: 2, flat: false, ry: 1 },
+    { type: 'monument', who: 'asclepius', x: -792, z: 386, r: 2, flat: false, ry: Math.PI / 2 },
+    { type: 'monument', who: 'minos', x: -300, z: 1322, r: 2, flat: false, ry: Math.PI / 2 },
+    { type: 'monument', who: 'theseus', x: -176, z: 1424, r: 2, flat: false, ry: Math.PI / 2 },
+    { type: 'monument', who: 'aphrodite', x: 22, z: 404, r: 2, flat: false, ry: 1.2 },
+    { type: 'monument', who: 'demeter', x: -330, z: 386, r: 2, flat: false, ry: 0 },
   ],
   // Water channels cut into the land (harbour basins). `to` + `w` adds a channel.
-  carves: [{ x: 60, z: -330, r: 52, to: [280, -330], w: 22 }, { x: 214, z: -175, r: 30, to: [214, 175], w: 60 }],
-  aqueducts: [{ from: [-430, -170], to: [-150, -150], wob: 40 }],
+  carves: [{ x: 60, z: -330, r: 52, to: [280, -330], w: 22 }, { x: 214, z: -175, r: 30, to: [214, 175], w: 60 },
+    { x: -1092, z: 190, r: 20, to: [-1230, 182], w: 26 }],              // the pirates' hidden cove
+  aqueducts: [{ from: [-442, -182], to: [-150, -150], wob: 40 }],
   // Roads run from gate to gate through optional `via` points, on a smooth curve.
   roads: [
     { name: 'West road', from: [-272, 0], via: [[-305, 90], [-322, 210]], to: [-336, 330] },
@@ -82,7 +137,21 @@ export const WORLD = {
     { name: 'Cove road', from: [-380, 378], via: [[-352, 500]], to: [-338, 614] },
     { name: 'Knossos road', from: [-390, 1286], via: [[-340, 1306]], to: [-280, 1326] },
     { name: 'Labyrinth road', from: [-216, 1452], to: [-166, 1430] },
+    { name: 'Ludus road', join: 'South road', from: [-19, 233], via: [[-6, 290]], to: [12, 330] },
+    { name: 'Horse road', join: 'Hunters\' track', from: [-780, -480], via: [[-820, -450]], to: [-852, -420] },
+    { name: 'Sailors\' road', join: 'Naval road', from: [-36, -290], to: [-46, -404] },
+    { name: 'Mine road', join: 'Epidaurus road', from: [-760, 372], via: [[-745, 300], [-790, 250]], to: [-800, 206] },
+    { name: 'Sparta road', join: 'Mine road', from: [-790, 250], via: [[-850, 230], [-878, 150]], to: [-905, 64] },
   ],
   // Sea lanes: ships sail back and forth along these, resting at each end.
   lanes: [{ name: 'Atlantis to Amnisos', pts: [[285, 20], [330, 10], [440, 300], [380, 850], [0, 1120], [-300, 1165], [-385, 1180]], ships: 2 }],
+  // Creatures of myth in the sea, and Odysseus's black ship on a long loop round the islands.
+  sea: [
+    { kind: 'ketos', x: 300, z: -760, r: 110 },
+    { kind: 'hippocamps', x: -250, z: 960, r: 90, n: 4 },
+    { kind: 'dolphins', x: 390, z: 120, r: 70, n: 6 },
+    { kind: 'dolphins', x: -1250, z: 620, r: 80, n: 5 },
+    { kind: 'whirlpool', x: -700, z: 980, r: 26 },
+    { kind: 'odysseus', pts: [[470, -60], [380, -620], [-200, -900], [-1050, -760], [-1560, -420], [-1560, 120], [-1300, 640], [-1130, 840], [-900, 1000], [-560, 1060], [-80, 1090], [330, 900], [520, 560], [520, 200]] },
+  ],
 };

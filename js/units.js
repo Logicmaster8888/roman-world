@@ -18,6 +18,11 @@ export const UNITS = {
     desc: 'Self-funded citizens in a bronze helmet, cuirass and greaves, with a 2.5 m thrusting spear (dory), a short sword (xiphos) and a big round shield (aspis). They fight in a phalanx 8 ranks deep, each shield covering the man to the left.',
     look: { tunic: 0xd8d0bc, armour: BRONZE, helmet: 'bronze', crest: 'greek', crestColor: 0x2a2420, shield: 'aspis', shieldColor: [0xb5883e, 0x9c3324, 0x2d4f7a, 0xe2d7b8], spear: 2.5, greaves: true },
   },
+  spartans: {
+    faction: 'greece', name: 'Spartan hoplites', role: 'Spartiates', ranks: 8, files: 12, time: 18, slot: 'lane', drill: 'phalanx',
+    desc: 'Full Spartan citizens, trained from the age of seven in the agoge and forbidden any trade but war. Red cloaks, long hair, bronze helmets and the lambda (for Lakedaimon) on every shield. At Thermopylae in 480 BC three hundred of them under King Leonidas held the pass against the Persian army for three days.',
+    look: { tunic: 0x9c3324, armour: BRONZE, helmet: 'bronze', crest: 'greek', crestColor: 0x9c3324, cloak: 0xa3322a, shield: 'aspis', shieldColor: 0xb5883e, emblem: 'lambda', spear: 2.6, greaves: true },
+  },
   phalangites: {
     faction: 'greece', name: 'Macedonian phalangites', role: 'Pike phalanx', ranks: 16, files: 8, time: 18, slot: 'lane', drill: 'pike',
     desc: 'Full-time soldiers from the reforms of Philip II and Alexander. A two-handed pike (sarissa) 4 to 6 m long and a small shield on a neck strap make a hedge of spear points 16 ranks deep.',

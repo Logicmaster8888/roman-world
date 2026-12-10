@@ -8,6 +8,8 @@ import { crops } from './buildings/farm.js';
 import { createLife } from './life.js';
 import { createArmy } from './army.js';
 import { createWork } from './workers.js';
+import { createCreatures } from './creatures.js';
+import { createEconomy } from './economy.js';
 import { armyPanel } from './armyui.js';
 
 const $ = id => document.getElementById(id);
@@ -151,15 +153,24 @@ function select(x, y) {
 // ---------- places list and labels ----------
 const places = [];
 function flyTo(P) { if (mode === 'walk') setMode('map'); goal = { tx: P.x, tz: P.z + (P.r || 40) * .2, dist: P.dist }; }
+function go(P) {                                     // fly there, and say who or what it is if it moves
+  flyTo(P);
+  if (!P.desc) return;
+  marker.visible = false; $('info').innerHTML = '';
+  const h = document.createElement('h2'); h.textContent = P.name;
+  const d = document.createElement('p'); d.textContent = P.desc;
+  $('info').append(h, d);
+}
 function makeUI() {
   for (const T of WORLD.settlements) places.push({ name: T.name, kind: T.tier, x: T.x, z: T.z, y: T.y, r: T.r, dist: T.tier === 'city' ? 340 : 130, lift: T.tier === 'city' ? 70 : 28 });
   for (const S of WORLD.sites) if (S.label) places.push({ name: S.label, kind: 'landmark', x: S.x, z: S.z, y: S.y, r: S.r, dist: S.r * 3.2 + 40, lift: 26 });
   for (const S of WORLD.isles || []) places.push({ name: S.name, kind: 'island', x: S.x, z: S.z, y: Math.max(H(S.x, S.z), 0), r: S.wid, dist: S.len * .75, lift: 90 });
+  for (const P of [...(work.movers || []), ...(creatures.movers || []), ...(econ.movers || [])]) places.push(P);   // these walk or sail, and their labels follow them
   for (const P of places) {
     const b = document.createElement('button'); b.className = 'town';
     const n = document.createElement('b'); n.textContent = P.name; const k = document.createElement('span'); k.textContent = P.kind;
-    b.append(n, k); b.addEventListener('click', () => flyTo(P)); $('towns').append(b);
-    const l = document.createElement('div'); l.className = 'lbl' + (P.kind === 'landmark' ? ' small' : ''); l.textContent = P.name; l.addEventListener('click', () => flyTo(P));
+    b.append(n, k); b.addEventListener('click', () => go(P)); $('towns').append(b);
+    const l = document.createElement('div'); l.className = 'lbl' + (P.kind === 'landmark' || P.near ? ' small' : ''); l.textContent = P.name; l.addEventListener('click', () => go(P));
     document.body.append(l); P.label = l;
   }
 }
@@ -168,14 +179,14 @@ function labels() {
   for (const P of places) {
     v3.set(P.x, P.y + P.lift, P.z).project(camera);
     const far = Math.hypot(camera.position.x - P.x, camera.position.z - P.z);
-    const show = mode === 'map' && v3.z < 1 && far > P.r * 1.3 && far < 2600;
+    const show = mode === 'map' && v3.z < 1 && far > P.r * 1.3 && far < 2600 && (!P.near || far < P.near);
     P.label.style.display = show ? 'block' : 'none';
     if (show) P.label.style.transform = `translate(${(v3.x + 1) / 2 * innerWidth}px,${(1 - v3.y) / 2 * innerHeight}px) translate(-50%,-100%)`;
   }
 }
 
 // ---------- build the world ----------
-let life = null, army = null, work = null, panel = null;
+let life = null, army = null, work = null, creatures = null, econ = null, panel = null;
 // clicking a training ground opens the training panel on that side
 const GROUNDS = { 'Campus Martius': 'rome', 'Legion camp': 'rome', 'Gymnasium': 'greece', 'Naval harbour': 'greece' };
 async function build() {
@@ -203,17 +214,29 @@ async function build() {
   status('Mustering the legions…'); await tick();
   army = createArmy(scene, WORLD, ground, markers);
   work = createWork(scene, WORLD, ground, markers, H);
+  status('Saddling horses and waking the sea…'); await tick();
+  creatures = createCreatures(scene, WORLD, ground, markers, H);
+  econ = createEconomy(scene, WORLD, ground, markers);
   makeUI(); select();
   panel = armyPanel(army, { flyTo, goTo: name => { const P = places.find(p => p.name === name); if (P) flyTo(P); } });
   $('trainbtn').addEventListener('click', () => panel.toggle());
   $('loading').remove();
-  window.__atlantis = { cam, places, army, setMode, walker, flyTo, scene };   // handy from the browser console
+  window.__atlantis = { cam, places, army, setMode, walker, flyTo, scene, treasury: econ.treasury, econ, creatures, work,
+    find: n => { const p = picks.find(q => q.info.name === n); if (!p) return null; const c = p.box.getCenter(new THREE.Vector3()); return [c.x, c.y, c.z]; },
+    look: (n, dist = 60, yaw = .6, pitch = .6) => { const c = window.__atlantis.find(n); if (c) Object.assign(cam, { tx: c[0], tz: c[2], dist, yaw, pitch }); return c; } };   // handy from the browser console
   window.__world = { picks: picks.length, trees: trees.length, markers: markers.length, units: army.units.length, kinds: [...new Set(markers.map(m => m.kind + (m.job ? ':' + m.job : '')))].join(' ') };
 }
 
 $('walk').addEventListener('click', () => setMode(mode === 'walk' ? 'map' : 'walk', mode === 'map' ? { x: 0, z: 26 } : null));
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-const clock = new THREE.Clock(); let time = 0;
+const clock = new THREE.Clock(); let time = 0, hud = 0;
+function treasury() {                               // the treasury line in the places panel
+  const T = econ.treasury, el = $('treasury'); if (!el) return;
+  el.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = `Treasury: ${econ.fmt(T.gold)} denarii`;
+  const s = document.createElement('span'); s.textContent = T.last;
+  el.append(b, s);
+}
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), .05); time += dt;
@@ -232,6 +255,8 @@ function frame() {
   if (life) life(dt, time);
   if (army) army.update(dt, time);
   if (work) work(dt, time);
+  if (creatures) creatures(dt, time);
+  if (econ) { econ(dt, time); if ((hud -= dt) < 0) { hud = .5; treasury(); } }
   if (panel) panel.tick();
   placeCamera(); if (places.length) labels();
   renderer.render(scene, camera);

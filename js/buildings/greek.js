@@ -1,5 +1,6 @@
 // greek.js: Greek building types (peripteral temple, tholos, stoa, colossal statue) and the Greek civic quarter.
-import { THREE, M, rnd, box, cyl, roof, column, colonnade, steps, rail, bld, lot, tree, mk, G, marker } from '../kit.js';
+import { THREE, M, rnd, pick, box, cyl, roof, column, colonnade, steps, rail, bld, lot, tree, mk, G, marker } from '../kit.js';
+import * as DT from './details.js';
 
 // Peripteral temple: columns on all four sides on a 3-step base. nx columns across the front.
 export function greekTemple(p, x, z, ry, o = {}) {
@@ -82,18 +83,43 @@ export function greekQuarter(p, L) {
 
 // Whitewashed Greek houses: stacked cubes with flat roof terraces, blue doors and shutters.
 export function greekHouses(p, L) {
-  const { g, w, d } = lot(p, 'Greek houses', 'Whitewashed homes stacked close together, with roof terraces and blue doors.', L);
+  const { g, w, d } = lot(p, 'Greek houses', 'Whitewashed homes stacked close together, with roof terraces, outside stairs and blue doors. Families sleep on the roofs in summer.', L);
   const k = Math.max(1, Math.floor(w / (5.5 + rnd() * 2))), uw = w / k;
   for (let i = 0; i < k; i++) {
     const hw = uw - .5, hd = d * (.55 + rnd() * .45) - .6, x = -w / 2 + uw * (i + .5), z = (rnd() - .5) * (d - hd);
-    const h = 3.4 + ((rnd() * 3) | 0) * 2.6;
+    const h = 3.4 + ((rnd() * 3) | 0) * 2.6, fz = z + hd / 2 + .02;
     box(g, M.white, x, z, hw, hd, h); box(g, M.white2, x, z, hw + .3, hd + .3, .3, h);
+    let roofFree = true;
     if (rnd() < .5) { const sw = hw * .55, sd = hd * .5; box(g, M.white, x - hw / 4, z - hd / 4, sw, sd, 2.6, h); box(g, M.white2, x - hw / 4, z - hd / 4, sw + .3, sd + .3, .25, h + 2.6); }
-    else if (rnd() < .4) { for (const s of [-1, 1]) box(g, M.wood, x + s * hw / 3, z, .15, .15, 2.2, h); roof(g, M.roofB, x, z, hw * .8, hd * .6, h + 2.2, .7, false, .1); }
+    else if (rnd() < .4) { roofFree = false; for (const s of [-1, 1]) box(g, M.wood, x + s * hw / 3, z, .15, .15, 2.2, h); roof(g, M.roofB, x, z, hw * .8, hd * .6, h + 2.2, .7, false, .1); }
     if (rnd() < .08) mk(g, G.dome, M.sky, x + hw / 4, h + .3, z + hd / 4, 1.3, 1.3, 1.3);
-    box(g, M.blue, x, z + hd / 2 + .02, 1.1, .12, 2.1);
-    for (let y = 1.2; y < h - 1; y += 2.6) for (const s of [-1, 1]) box(g, M.blue, x + s * hw / 3, z + hd / 2 + .02, .7, .1, .9, y + 1);
+    // an outside stair climbs the front of single-storey houses to the roof terrace
+    const stair = h < 4 && hw > 4.6 && rnd() < .55;
+    if (stair) {
+      const n = Math.ceil(h / .3), run = (hw / 2 - .4) / n;
+      for (let s = 0; s < n; s++) box(g, M.white2, x - hw / 2 + .2 + (s + .5) * run, fz + .45, run + .02, .9, (s + 1) * h / n);
+      for (const s of [-1, 1]) box(g, M.white2, x + s * (hw / 2 - .1), z, .2, hd + .3, .55, h + .3);   // parapet
+      box(g, M.white2, x + hw / 4, z - hd / 2 - .05, hw / 2, .2, .55, h + .3);
+    }
+    const dx = stair ? hw / 4 : 0;
+    box(g, M.blue, x + dx, fz, 1.1, .12, 2.1);
+    box(g, M.white2, x + dx, fz + .05, 1.5, .15, .2, 2.15);                                // lintel
+    for (let y = 1.2; y < h - 1; y += 2.6) for (const s of [-1, 1]) {
+      if (stair && s < 0) continue;
+      const wx = x + s * hw / 3;
+      box(g, M.blue, wx, fz, .7, .1, .9, y + 1);
+      if (rnd() < .35) box(g, M.white2, wx, fz + .12, .9, .25, .08, y + .95), mk(g, G.sph, pick([M.red, M.fruit, M.purple]), wx, y + 1.15, fz + .15, .3, .18, .14);
+    }
+    if (h > 6 && rnd() < .4) {                                                             // small balcony with a blue rail
+      const bx = x + (rnd() < .5 ? -1 : 1) * hw / 5;
+      box(g, M.white2, bx, fz + .4, 1.8, .8, .12, 3.6);
+      for (let t = -.85; t <= .86; t += .34) box(g, M.blue, bx + t, fz + .76, .05, .05, .85, 3.72);
+      box(g, M.blue, bx, fz + .76, 1.8, .07, .06, 4.55); box(g, M.blue, bx, fz, .8, .1, 2, 3.72);
+    }
+    if (roofFree && hw > 3) DT.rooftop(g, x + (stair ? hw / 5 : 0), z + hd / 6, hw * (stair ? .5 : .8), hd * .5, h + .3);
     if (rnd() < .3) mk(g, G.sph, M.green, x + hw / 2 - .4, h + .6, z + hd / 2 - .4, .5, .4, .5);   // potted plant
+    if (rnd() < .25) DT.bougainvillea(g, x + dx, fz, 2.9, 1.8);
+    if (rnd() < .3) DT.plant(g, x + dx + 1, fz + .35, 0, .8);
   }
 }
 

@@ -85,7 +85,7 @@ export function makeHeight(W) {
     const A = S.anchor && W.settlements.find(t => t.id === S.anchor);
     S.y ??= A ? A.y + (S.at !== undefined ? terraceH(A, S.at) : 0) : Math.max(raw(S.x, S.z, W), S.minY ?? 4);
   }
-  const carves = [];
+  const carves = [], beaches = beachSites(W);
   for (const c of W.carves || []) {
     carves.push(c);
     if (c.to) { const L = Math.hypot(c.to[0] - c.x, c.to[1] - c.z); for (let t = 0; t <= L; t += c.w / 2) carves.push({ x: c.x + (c.to[0] - c.x) * t / L, z: c.z + (c.to[1] - c.z) * t / L, r: c.w / 2 }); }
@@ -94,12 +94,17 @@ export function makeHeight(W) {
     let h = raw(x, z, W);
     for (const f of flats) {
       const ax = Math.abs(x - f.x), az = Math.abs(z - f.z), e = Math.hypot(Math.max(ax - f.r, 0), Math.max(az - f.r, 0));
-      const w = 1 - sm(4, 70, e); if (w <= 0) continue;
+      const w = 1 - (f.cliff ? sm(1, f.cliff, e) : sm(4, 70, e)); if (w <= 0) continue;   // cliff: a sharp edge instead of a long blend
       let t = 0;
       if (f.terrace) { const cheb = Math.max(ax, az), st = terraceH(f, x - f.x, true); t = cheb < f.r - 2 ? st : st + (terraceRamp(f, x - f.x) - st) * sm(f.r - 2, f.r + 24, cheb); }
       h += (f.y + t - h) * w;
     }
     for (const c of carves) { const e = Math.hypot(x - c.x, z - c.z); if (e < c.r + 14) h = Math.min(h, -7 + (h + 7) * sm(c.r - 3, c.r + 14, e)); }
+    for (const b of beaches) {                                                     // a gently shelving beach, seaward along ry
+      const dx = x - b.x, dz = z - b.z, e = Math.hypot(dx, dz); if (e > b.r) continue;
+      const s = dx * Math.sin(b.ry) + dz * Math.cos(b.ry), t = .9 - .05 * s;
+      h += (t - h) * (1 - sm(b.r * .55, b.r, e));
+    }
     return h;
   };
   // Roads: smooth routes with a graded height profile, rasterised so any point can ask how far the nearest road is.
@@ -165,8 +170,10 @@ export const slope = (H, x, z) => { const e = 2; return Math.hypot(H(x + e, z) -
 // Farm fields in a ring around each settlement (and any site with `farmland`). Returns 0 (none) or a field kind:
 // 1 wheat, 2 vines, 3 fallow, 4 olives. `fields: [..]` on a settlement or site sets its own mix.
 export const farms = W => (W._farms ??= [...W.settlements, ...(W.sites || []).filter(s => s.farmland)]);
+const beachSites = W => (W._beaches ??= (W.sites || []).filter(s => s.type === 'beach'));
 export function field(W, x, z) {
   if (W._roadD && W._roadD(x, z) < ROAD_W / 2 + 5) return 0;
+  for (const b of beachSites(W)) if (Math.hypot(x - b.x, z - b.z) < b.r) return 0;
   for (const T of farms(W)) {
     const d = Math.max(Math.abs(x - T.x), Math.abs(z - T.z));
     if (d < T.r + 14 || d > T.r + (T.farmland || 200)) continue;

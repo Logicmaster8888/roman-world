@@ -23,6 +23,7 @@ h1,h2,.town b,.lbl{font-family:Cinzel,serif;font-weight:700}
 #atlas{top:14px;left:14px;width:230px;max-height:calc(100vh - 200px);overflow:auto}
 #atlas h1{margin:0 0 2px;font-size:22px;line-height:1.1;color:var(--terra)}
 #atlas p{margin:0 0 10px;font-size:14px;opacity:.8}
+#treasury{opacity:1;background:rgba(216,169,64,.14);border:1px solid rgba(216,169,64,.45);border-radius:6px;padding:6px 8px}#treasury b{display:block;color:#8a6414;font-size:14px}#treasury span{display:block;font-size:12px;opacity:.8}
 .town{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;margin-top:6px;padding:8px 12px;border:0;border-radius:10px;background:rgba(180,83,46,.1);color:inherit;font:inherit;cursor:pointer;text-align:left;gap:10px}
 .town:hover{background:rgba(180,83,46,.2)}.town span{font-size:13px;opacity:.7;text-transform:capitalize}
 .town:focus-visible{outline:2px solid var(--terra);outline-offset:2px}
@@ -67,7 +68,7 @@ body[data-mode=walk] #help b:nth-child(-n+8),body[data-mode=walk] #help span:nth
 </head>
 <body>
 <div id="loading"><div><h1>Atlantis</h1><span id="load">Loading…</span></div></div>
-<div id="atlas" class="panel"><h1>Atlantis</h1><div class="acts"><button id="walk" class="walkbtn">Walk the streets</button><button id="trainbtn" class="walkbtn alt">Train units</button></div><p>Places</p><div id="towns"></div></div>
+<div id="atlas" class="panel"><h1>Atlantis</h1><div class="acts"><button id="walk" class="walkbtn">Walk the streets</button><button id="trainbtn" class="walkbtn alt">Train units</button></div><p id="treasury" title="Gold from the mine is struck into coin at the mint. The treasury pays the legion and takes harbour dues."></p><p>Places</p><div id="towns"></div></div>
 <section id="army" class="panel" hidden aria-label="Train units">
   <div class="ahead"><h2>Train units</h2><button class="x" aria-label="Close the training panel">×</button></div>
   <div class="tabs" role="tablist"><button data-f="rome" role="tab">Rome</button><button data-f="greece" role="tab">Greece</button></div>
