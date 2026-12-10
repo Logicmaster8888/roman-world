@@ -1,5 +1,5 @@
 // greek.js: Greek building types (peripteral temple, tholos, stoa, colossal statue) and the Greek civic quarter.
-import { M, rnd, box, cyl, roof, column, colonnade, steps, rail, bld, lot, tree, mk, G } from '../kit.js';
+import { THREE, M, rnd, box, cyl, roof, column, colonnade, steps, rail, bld, lot, tree, mk, G, marker } from '../kit.js';
 
 // Peripteral temple: columns on all four sides on a 3-step base. nx columns across the front.
 export function greekTemple(p, x, z, ry, o = {}) {
@@ -41,7 +41,7 @@ export function stoa(p, x, z, len, ry, name = 'Stoa', desc = 'Long two-storey co
 
 // Colossal robed figure in bronze on a stepped pedestal (generic, original design).
 export function statue(p, x, z, ry = 0, o = {}) {
-  const { name = 'Bronze colossus', desc = 'A robed goddess cast in bronze, raised over the square on a marble pedestal.', s = 1, mat = M.bronze } = o;
+  const { name = 'Bronze colossus', desc = 'A robed goddess cast in bronze, raised over the square on a marble pedestal.', s = 1, mat = M.bronze, trident = false } = o;
   const g = bld(p, name, desc, x, z, ry); g.scale.setScalar(s);
   const top = steps(g, M.marble, 0, 0, 7, 7, 3, .6, .5) ;
   box(g, M.marble, 0, 0, 3.6, 3.6, 3.4, top);
@@ -52,6 +52,7 @@ export function statue(p, x, z, ry = 0, o = {}) {
   mk(g, G.sph, mat, 0, b + 8.6, -.1, .6, .55, .6);        // veil
   const arm = mk(g, G.col, mat, .9, b + 7, .5, .22, 2.4, .22); arm.rotation.x = -1.1;
   mk(g, G.col, mat, -.9, b + 5.4, 0, .22, 2, .22);
+  if (trident) { mk(g, G.col, mat, -1.2, b, .3, .1, 11, .1); for (const s2 of [-.5, 0, .5]) mk(g, G.col, mat, -1.2 + s2, b + 10.4, .3, .08, 1.5, .08); mk(g, G.box, mat, -1.2, b + 10.3, .3, 1.1, .15, .15); }
   return g;
 }
 
@@ -77,4 +78,73 @@ export function greekQuarter(p, L) {
   stoa(g, W / 2 - 5.5, lz + ld / 2, ld - 3, -Math.PI / 2);
   box(g, M.lawn, -W * .3, lz + 1.2, 12, 2.4, .45);
   return g;
+}
+
+// Whitewashed Greek houses: stacked cubes with flat roof terraces, blue doors and shutters.
+export function greekHouses(p, L) {
+  const { g, w, d } = lot(p, 'Greek houses', 'Whitewashed homes stacked close together, with roof terraces and blue doors.', L);
+  const k = Math.max(1, Math.floor(w / (5.5 + rnd() * 2))), uw = w / k;
+  for (let i = 0; i < k; i++) {
+    const hw = uw - .5, hd = d * (.55 + rnd() * .45) - .6, x = -w / 2 + uw * (i + .5), z = (rnd() - .5) * (d - hd);
+    const h = 3.4 + ((rnd() * 3) | 0) * 2.6;
+    box(g, M.white, x, z, hw, hd, h); box(g, M.white2, x, z, hw + .3, hd + .3, .3, h);
+    if (rnd() < .5) { const sw = hw * .55, sd = hd * .5; box(g, M.white, x - hw / 4, z - hd / 4, sw, sd, 2.6, h); box(g, M.white2, x - hw / 4, z - hd / 4, sw + .3, sd + .3, .25, h + 2.6); }
+    else if (rnd() < .4) { for (const s of [-1, 1]) box(g, M.wood, x + s * hw / 3, z, .15, .15, 2.2, h); roof(g, M.roofB, x, z, hw * .8, hd * .6, h + 2.2, .7, false, .1); }
+    if (rnd() < .08) mk(g, G.dome, M.sky, x + hw / 4, h + .3, z + hd / 4, 1.3, 1.3, 1.3);
+    box(g, M.blue, x, z + hd / 2 + .02, 1.1, .12, 2.1);
+    for (let y = 1.2; y < h - 1; y += 2.6) for (const s of [-1, 1]) box(g, M.blue, x + s * hw / 3, z + hd / 2 + .02, .7, .1, .9, y + 1);
+    if (rnd() < .3) mk(g, G.sph, M.green, x + hw / 2 - .4, h + .6, z + hd / 2 - .4, .5, .4, .5);   // potted plant
+  }
+}
+
+// Greek theatre cut into the hillside, its seats facing east over the sea.
+export function greekTheater(p, L) {
+  const g = bld(p, 'Theatre', 'Greek theatre facing the sea. Plays, choruses and the assembly of citizens met here.', L.x, L.z);
+  const R = Math.min(L.w - 16, L.d / 2) - 1, cx = L.w / 2 - 12, rows = Math.floor((R - 7) / 1.05);
+  box(g, M.pave, 0, 0, L.w, L.d, .12);
+  mk(g, G.disc, M.marble, cx, .12, 0, 6.5, .15, 6.5);
+  const arc = (r, h, mat, w = 2.4, d = 1.15) => {
+    const n = Math.ceil(Math.PI * r / w);
+    for (let i = 0; i < n; i++) { const a = Math.PI + Math.PI * (i + .5) / n; mk(g, G.box, mat, cx + Math.sin(a) * r, 0, Math.cos(a) * r, Math.PI * r / n + .12, h, d, a); }
+  };
+  for (let i = 0; i < rows; i++) arc(7 + i * 1.05, .5 + i * .5, i === Math.floor(rows / 2) ? M.marble : M.stone);
+  arc(R + .6, rows * .5 + 2.2, M.wall, 3, 1.2);
+  box(g, M.white2, cx + 8.5, 0, 4, R * 1.5, 7); box(g, M.marble, cx + 6.2, 0, 1.4, R * 1.2, 1.3);
+  colonnade(g, cx + 6.3, -R * .55, cx + 6.3, R * .55, 10, 1.3, 4.2, .3);
+  roof(g, M.roofA, cx + 8.5, 0, 4, R * 1.5, 7, 1.2);
+  marker(g, cx - R * .5, 0, { kind: 'crowd', r: R * .45, n: 25, sit: true }, .5 + rows * .25);
+}
+
+// Acropolis: a raised sacred rock with the great Temple of Poseidon, a smaller temple and a golden statue.
+export function acropolis(p, L) {
+  const g = bld(p, 'Acropolis', 'Sacred high ground of Atlantis, crowned by the Temple of Poseidon.', L.x, L.z);
+  const W = L.w, D = L.d, hp = 6, x1 = W / 2 - 13;
+  box(g, M.stone, (-W / 2 + 1 + x1) / 2, 0, x1 + W / 2 - 1, D - 2, hp);
+  for (let k = 0; k < 12; k++) box(g, M.marble, x1 + k * 1 + .5, 0, 1, 16, hp * (12 - k) / 12);   // great stair
+  for (const s of [-1, 1]) { box(g, M.marble, x1 + 6, s * 8.6, 12, 1.2, 1.2, 0); column(g, x1 - .6, s * 6, hp, 7, .5); }
+  greekTemple(g, (-W / 2 + x1) / 2 - 1, -4, Math.PI / 2, { name: 'Temple of Poseidon', desc: 'The greatest temple of Atlantis: 8 by 13 columns of white marble around the god\'s inner shrine.', nx: 8, nz: 13, ch: 11, y0: hp });
+  greekTemple(g, (-W / 2 + x1) / 2 + 2, D / 2 - 9, Math.PI / 2, { name: 'Temple of Athena', desc: 'Small Ionic temple to the goddess of wisdom.', nx: 4, nz: 6, sp: 2.8, ch: 7, y0: hp });
+  const top = new THREE.Group(); top.position.y = hp; g.add(top);
+  statue(top, x1 - 9, D / 2 - 10, -Math.PI / 2, { name: 'Golden Poseidon', desc: 'Poseidon with his trident, gilded so sailors see him flash from the sea.', mat: M.gold, trident: true, s: 1.2 });
+  for (let z = -D / 2 + 4; z < D / 2 - 3; z += 5) tree(top, -W / 2 + 3, z, 'cypress', .9);
+  rail(top, x1 - .5, -D / 2 + 1.5, x1 - .5, -9, 0, 1.1); rail(top, x1 - .5, 9, x1 - .5, D / 2 - 1.5, 0, 1.1);
+}
+
+// Greek agora: market square framed by stoas, with an altar, a fountain and stalls.
+export function agora(p, L) {
+  const g = bld(p, 'Agora', 'The Greek market square and meeting place, framed by long stoas.', L.x, L.z);
+  const W = L.w, D = L.d;
+  stoa(g, 0, -D / 2 + 5, W - 2, 0, 'North stoa');
+  stoa(g, -W / 2 + 5, 6, D - 14, Math.PI / 2, 'West stoa');
+  box(g, M.marble, 2, 2, 4, 2.6, 1.3);
+  mk(g, G.disc, M.marble, 10, 0, 14, 2.6, .7, 2.6); mk(g, G.disc, M.water, 10, .1, 14, 2.2, .66, 2.2);
+  statue(g, W / 2 - 8, -D / 2 + 16, -Math.PI / 2, { name: 'Bronze of the founder', desc: 'The legendary first king of Atlantis.', s: .7 });
+  for (let i = 0; i < 4; i++) tree(g, W / 2 - 4, -D / 2 + 26 + i * 7, 'cypress', .9);
+  marker(g, 4, 8, { kind: 'crowd', r: 16, n: 35 });
+}
+
+// Small seaside temple on one block.
+export function seaShrine(p, L) {
+  greekTemple(p, L.x, L.z, Math.PI / 2, { name: 'Shrine of the Sea', desc: 'Sailors leave offerings here before a voyage.', nx: 4, nz: 6, sp: 2.8, ch: 7 });
+  tree(p, L.x - L.w / 2 + 2, L.z - L.d / 2 + 2, 'cypress', .8); tree(p, L.x - L.w / 2 + 2, L.z + L.d / 2 - 2, 'cypress', .8);
 }

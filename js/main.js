@@ -1,8 +1,11 @@
-// main.js: renderer, sky and light, strategy camera, click-to-inspect and the HUD.
+// main.js: renderer, sky and light, strategy camera, street-level walking, click-to-inspect and the HUD.
 import { THREE, seed, bake } from './kit.js';
 import { WORLD } from './world.js';
-import { makeHeight, buildTerrain, path, buildRoad, scatterTrees, buildTrees } from './terrain.js';
-import { buildSettlement } from './towns.js';
+import { makeHeight, buildTerrain, path, buildRoad, scatterTrees, buildTrees, terraceH } from './terrain.js';
+import { buildSettlement, buildSite } from './towns.js';
+import { aqueduct } from './buildings/aqueduct.js';
+import { crops } from './buildings/farm.js';
+import { createLife } from './life.js';
 
 const $ = id => document.getElementById(id);
 const status = t => { $('load').textContent = t; };
@@ -15,56 +18,83 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWid
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-const horizon = new THREE.Color(0xd4e6ef);
-scene.fog = new THREE.Fog(horizon, 600, 2800); renderer.setClearColor(horizon);
-const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 1, 9000);
+const horizon = new THREE.Color(0xd8e8f0);
+scene.fog = new THREE.Fog(horizon, 900, 3600); renderer.setClearColor(horizon);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .3, 9000);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 32, 16), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color(0x4f95d6) }, bot: { value: horizon } },
+  uniforms: { top: { value: new THREE.Color(0x4a8fd4) }, bot: { value: horizon } },
   vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: 'uniform vec3 top;uniform vec3 bot;varying vec3 vP;void main(){float h=normalize(vP).y;gl_FragColor=vec4(mix(bot,top,pow(max(h,0.),.5)),1.);}',
 }));
 scene.add(sky);
 scene.add(new THREE.HemisphereLight(0xdcecff, 0x7a8450, 1.25));
-const sunDir = new THREE.Vector3(-.55, .75, .38).normalize();
+const sunDir = new THREE.Vector3(-.5, .72, .48).normalize();
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.7);
 sun.castShadow = true; sun.shadow.mapSize.set(coarse ? 2048 : 4096, coarse ? 2048 : 4096); sun.shadow.bias = -.0005; sun.shadow.normalBias = .4;
 sun.shadow.camera.near = 10; sun.shadow.camera.far = 1600;
 scene.add(sun, sun.target);
 
+// ---------- ground height for people, carts and the walking camera ----------
+let H = () => 0;
+function ground(x, z) {
+  for (const T of WORLD.settlements) {
+    const L = T.layout; if (!L) continue;
+    const lx = x - T.x, lz = z - T.z;
+    if (Math.abs(lx) <= L.E + 8 && Math.abs(lz) <= L.E + 8) return T.y + L.Hc(Math.floor((lx + 3.1) / L.P)) + .06;
+  }
+  return Math.max(H(x, z), 0);
+}
+
 // ---------- strategy camera ----------
-const cam = { tx: 0, tz: 40, dist: 230, yaw: .65, pitch: .72 };
-let goal = null, H = () => 0;
+const cam = { tx: 40, tz: 30, dist: 340, yaw: 1.15, pitch: .62 };
+let goal = null, mode = 'map';
+const walker = { x: 0, z: 30, yaw: Math.PI, pitch: 0 };
 function placeCamera() {
-  const ty = H(cam.tx, cam.tz), cp = Math.cos(cam.pitch);
-  camera.position.set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
-  const g = H(camera.position.x, camera.position.z) + 6; if (camera.position.y < g) camera.position.y = g;
-  camera.lookAt(cam.tx, ty, cam.tz);
+  if (mode === 'walk') {
+    const y = ground(walker.x, walker.z) + 1.7;
+    camera.position.set(walker.x, y, walker.z);
+    camera.rotation.set(walker.pitch, walker.yaw, 0, 'YXZ');
+  } else {
+    const ty = Math.max(H(cam.tx, cam.tz), 0), cp = Math.cos(cam.pitch);
+    camera.position.set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, ty + Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
+    const g = Math.max(H(camera.position.x, camera.position.z), 0) + 6; if (camera.position.y < g) camera.position.y = g;
+    camera.lookAt(cam.tx, ty, cam.tz);
+  }
   sky.position.copy(camera.position);
-  const S = Math.min(420, Math.max(90, cam.dist * 1.25)), sc = sun.shadow.camera;
+  const fx = mode === 'walk' ? walker.x : cam.tx, fz = mode === 'walk' ? walker.z : cam.tz;
+  const S = mode === 'walk' ? 120 : Math.min(460, Math.max(90, cam.dist * 1.25)), sc = sun.shadow.camera;
   if (sc.right !== S) { sc.left = -S; sc.right = S; sc.top = S; sc.bottom = -S; sc.updateProjectionMatrix(); }
-  sun.position.set(cam.tx, ty, cam.tz).addScaledVector(sunDir, 800); sun.target.position.set(cam.tx, ty, cam.tz);
+  const fy = ground(fx, fz);
+  sun.position.set(fx, fy, fz).addScaledVector(sunDir, 800); sun.target.position.set(fx, fy, fz);
 }
 function pan(dx, dy) {
   const k = cam.dist * .0019, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
   cam.tx -= (c * dx + s * dy) * k; cam.tz -= (-s * dx + c * dy) * k; clampTarget(); goal = null;
 }
-function clampTarget() { const L = WORLD.size / 2 - 40; cam.tx = Math.max(-L, Math.min(L, cam.tx)); cam.tz = Math.max(-L, Math.min(L, cam.tz)); }
-const zoom = f => { cam.dist = Math.max(25, Math.min(900, cam.dist * f)); goal = null; };
-const rotate = (dx, dy) => { cam.yaw -= dx * .005; cam.pitch = Math.max(.22, Math.min(1.45, cam.pitch + dy * .004)); goal = null; };
+function clampTarget() {
+  const I = WORLD.island, dx = cam.tx - I.x, dz = cam.tz - I.z, d = Math.hypot(dx, dz), m = I.r + 350;
+  if (d > m) { cam.tx = I.x + dx / d * m; cam.tz = I.z + dz / d * m; }
+}
+const zoom = f => { cam.dist = Math.max(20, Math.min(1400, cam.dist * f)); goal = null; };
+const rotate = (dx, dy) => {
+  if (mode === 'walk') { walker.yaw -= dx * .004; walker.pitch = Math.max(-1.3, Math.min(1.3, walker.pitch - dy * .004)); return; }
+  cam.yaw -= dx * .005; cam.pitch = Math.max(.12, Math.min(1.45, cam.pitch + dy * .004)); goal = null;
+};
 
-const cv = renderer.domElement, ptrs = new Map(); let downAt = null, moved = 0, gesture = null;
+const cv = renderer.domElement, ptrs = new Map(); let moved = 0, gesture = null;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, shift: e.shiftKey || e.altKey });
-  downAt = { x: e.clientX, y: e.clientY }; moved = 0; gesture = null;
+  moved = 0; gesture = null;
 });
 cv.addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
-  if (ptrs.size === 1) { if (p.b === 2 || p.b === 1 || p.shift) rotate(dx, dy); else pan(dx, dy); return; }
+  if (ptrs.size === 1) { if (mode === 'walk' || p.b === 2 || p.b === 1 || p.shift) rotate(dx, dy); else pan(dx, dy); return; }
   const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-  if (gesture) { zoom(gesture.d / d); cam.yaw += (ang - gesture.ang); pan(mx - gesture.mx, my - gesture.my); }
+  if (gesture && mode === 'map') { zoom(gesture.d / d); cam.yaw += (ang - gesture.ang); pan(mx - gesture.mx, my - gesture.my); }
+  if (gesture && mode === 'walk') walkStep((gesture.my - my) * .08, 0);
   gesture = { d, ang, mx, my };
 });
 const up = e => {
@@ -72,14 +102,29 @@ const up = e => {
   if (p && p.b === 0 && moved < 6 && ptrs.size === 0 && e.type === 'pointerup') select(e.clientX, e.clientY);
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * .0012)); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (mode === 'walk') walkStep(-e.deltaY * .02, 0); else zoom(Math.exp(e.deltaY * .0012)); }, { passive: false });
 const keys = {};
-addEventListener('keydown', e => { if (e.target.tagName !== 'INPUT') keys[e.code] = true; if (e.code === 'Escape') select(); });
+addEventListener('keydown', e => { if (e.target.tagName !== 'INPUT') keys[e.code] = true; if (e.code === 'Escape') { if (mode === 'walk') setMode('map'); else select(); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
+function walkStep(f, s) {
+  const c = Math.cos(walker.yaw), sn = Math.sin(walker.yaw);
+  walker.x += -sn * f + c * s; walker.z += -c * f - sn * s;
+}
+function setMode(m, at) {
+  mode = m; document.body.dataset.mode = m;
+  $('walk').textContent = m === 'walk' ? 'Back to the map' : 'Walk the streets';
+  if (m === 'walk') {
+    const p = at || { x: cam.tx, z: cam.tz };
+    walker.x = p.x; walker.z = p.z; walker.yaw = cam.yaw + Math.PI; walker.pitch = 0;
+    camera.fov = 70;
+  } else { cam.tx = walker.x; cam.tz = walker.z; cam.dist = Math.max(cam.dist, 120); camera.fov = 50; }
+  camera.updateProjectionMatrix();
+}
+
 // ---------- click to inspect ----------
-let picks = [];
+const picks = [];
 const ray = new THREE.Raycaster(), hit = new THREE.Vector3();
 const marker = new THREE.Box3Helper(new THREE.Box3(), 0xffd84a); marker.visible = false; scene.add(marker);
 function select(x, y) {
@@ -95,64 +140,84 @@ function select(x, y) {
   $('info').innerHTML = '';
   const h = document.createElement('h2'); h.textContent = best.info.name;
   const d = document.createElement('p'); d.textContent = best.info.desc;
-  const t = document.createElement('p'); t.className = 'where'; t.textContent = best.town;
+  const t = document.createElement('p'); t.className = 'where'; t.textContent = best.town || '';
   $('info').append(h, d, t);
 }
 
-// ---------- settlements list and labels ----------
-function flyTo(T) { goal = { tx: T.x, tz: T.z + T.r * .25, dist: T.tier === 'city' ? 260 : 120 }; }
+// ---------- places list and labels ----------
+const places = [];
+function flyTo(P) { if (mode === 'walk') setMode('map'); goal = { tx: P.x, tz: P.z + (P.r || 40) * .2, dist: P.dist }; }
 function makeUI() {
-  for (const T of WORLD.settlements) {
+  for (const T of WORLD.settlements) places.push({ name: T.name, kind: T.tier, x: T.x, z: T.z, y: T.y, r: T.r, dist: T.tier === 'city' ? 340 : 130, lift: T.tier === 'city' ? 70 : 28 });
+  for (const S of WORLD.sites) if (S.label) places.push({ name: S.label, kind: 'landmark', x: S.x, z: S.z, y: S.y, r: S.r, dist: S.r * 3.2 + 40, lift: 26 });
+  for (const P of places) {
     const b = document.createElement('button'); b.className = 'town';
-    const n = document.createElement('b'); n.textContent = T.name; const k = document.createElement('span'); k.textContent = T.tier;
-    b.append(n, k); b.addEventListener('click', () => flyTo(T)); $('towns').append(b);
-    const l = document.createElement('div'); l.className = 'lbl'; l.textContent = T.name; l.addEventListener('click', () => flyTo(T));
-    document.body.append(l); T.label = l;
+    const n = document.createElement('b'); n.textContent = P.name; const k = document.createElement('span'); k.textContent = P.kind;
+    b.append(n, k); b.addEventListener('click', () => flyTo(P)); $('towns').append(b);
+    const l = document.createElement('div'); l.className = 'lbl' + (P.kind === 'landmark' ? ' small' : ''); l.textContent = P.name; l.addEventListener('click', () => flyTo(P));
+    document.body.append(l); P.label = l;
   }
 }
 const v3 = new THREE.Vector3();
 function labels() {
-  for (const T of WORLD.settlements) {
-    v3.set(T.x, T.y + (T.tier === 'city' ? 70 : 30), T.z).project(camera);
-    const show = v3.z < 1 && Math.hypot(camera.position.x - T.x, camera.position.z - T.z) > T.r * 1.2;
-    T.label.style.display = show ? 'block' : 'none';
-    if (show) T.label.style.transform = `translate(${(v3.x + 1) / 2 * innerWidth}px,${(1 - v3.y) / 2 * innerHeight}px) translate(-50%,-100%)`;
+  for (const P of places) {
+    v3.set(P.x, P.y + P.lift, P.z).project(camera);
+    const far = Math.hypot(camera.position.x - P.x, camera.position.z - P.z);
+    const show = mode === 'map' && v3.z < 1 && far > P.r * 1.3 && far < 2600;
+    P.label.style.display = show ? 'block' : 'none';
+    if (show) P.label.style.transform = `translate(${(v3.x + 1) / 2 * innerWidth}px,${(1 - v3.y) / 2 * innerHeight}px) translate(-50%,-100%)`;
   }
 }
 
 // ---------- build the world ----------
+let life = null;
 async function build() {
   seed(WORLD.seed);
-  status('Shaping the land…'); await tick();
+  status('Raising the island…'); await tick();
   H = makeHeight(WORLD);
   buildTerrain(scene, H, WORLD);
   const roadPts = WORLD.roads.map(r => path(r.from, r.to, r.wob));
   for (const p of roadPts) buildRoad(scene, H, p);
-  const trees = [];
-  for (const T of WORLD.settlements) {
-    status(`Building ${T.name}…`); await tick();
-    const before = picks.length;
-    scene.add(bake(buildSettlement(T), trees, picks));
-    for (let i = before; i < picks.length; i++) picks[i].town = T.name;
+  const trees = [], markers = [];
+  const add = (root, name) => { const n = picks.length; scene.add(bake(root, trees, picks, markers)); for (let i = n; i < picks.length; i++) picks[i].town = name; };
+  for (const T of WORLD.settlements) { status(`Building ${T.name}…`); await tick(); add(buildSettlement(T), T.name); }
+  status('Building the harbour, the camp and the Labyrinth…'); await tick();
+  for (const S of WORLD.sites) add(buildSite(S), S.label || (S.anchor ? 'Atlantis' : 'Countryside'));
+  for (const A of WORLD.aqueducts) {
+    const T = WORLD.settlements[0], end = T.y + terraceH(T, -T.terrace.N * T.terrace.P + 1) + 7;
+    add(aqueduct(H, { ...A, y0: Math.max(H(...A.from) + .5, end + 10), y1: end }), 'Atlantis');
   }
-  status('Planting cypress and pine…'); await tick();
+  status('Sowing wheat and planting vines…'); await tick();
+  crops(scene, H, WORLD, trees);
   scatterTrees(H, WORLD, trees, roadPts);
   buildTrees(scene, trees);
+  status('Filling the streets…'); await tick();
+  life = createLife(scene, WORLD, H, ground, markers, roadPts);
   makeUI(); select();
   $('loading').remove();
+  window.__world = { picks: picks.length, trees: trees.length, markers: markers.length };
 }
 
+$('walk').addEventListener('click', () => setMode(mode === 'walk' ? 'map' : 'walk', mode === 'map' ? { x: 0, z: 26 } : null));
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-const clock = new THREE.Clock();
+const clock = new THREE.Clock(); let time = 0;
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), .05), sp = cam.dist * 1.1 * dt;
+  const dt = Math.min(clock.getDelta(), .05); time += dt;
   const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), kz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-  if (kx || kz) pan(-kx * sp / (cam.dist * .0019), -kz * sp / (cam.dist * .0019));
-  if (keys.KeyQ) rotate(-dt * 300, 0); if (keys.KeyE) rotate(dt * 300, 0);
-  if (keys.KeyR || keys.Equal) zoom(1 - dt * 1.5); if (keys.KeyF || keys.Minus) zoom(1 + dt * 1.5);
-  if (goal) { const k = 1 - Math.exp(-dt * 3); cam.tx += (goal.tx - cam.tx) * k; cam.tz += (goal.tz - cam.tz) * k; cam.dist += (goal.dist - cam.dist) * k; if (Math.abs(goal.tx - cam.tx) < .5 && Math.abs(goal.tz - cam.tz) < .5) goal = null; }
-  placeCamera(); if (picks.length) labels();
+  if (mode === 'walk') {
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 9 : 3.5) * dt;
+    if (kx || kz) walkStep(-kz * sp, kx * sp);
+    if (keys.KeyQ) walker.yaw += dt * 1.8; if (keys.KeyE) walker.yaw -= dt * 1.8;
+  } else {
+    const sp = cam.dist * 1.1 * dt;
+    if (kx || kz) pan(-kx * sp / (cam.dist * .0019), -kz * sp / (cam.dist * .0019));
+    if (keys.KeyQ) rotate(-dt * 300, 0); if (keys.KeyE) rotate(dt * 300, 0);
+    if (keys.KeyR || keys.Equal) zoom(1 - dt * 1.5); if (keys.KeyF || keys.Minus) zoom(1 + dt * 1.5);
+    if (goal) { const k = 1 - Math.exp(-dt * 3); cam.tx += (goal.tx - cam.tx) * k; cam.tz += (goal.tz - cam.tz) * k; cam.dist += (goal.dist - cam.dist) * k; if (Math.abs(goal.tx - cam.tx) < .5 && Math.abs(goal.tz - cam.tz) < .5) goal = null; }
+  }
+  if (life) life(dt, time);
+  placeCamera(); if (places.length) labels();
   renderer.render(scene, camera);
 }
 build().then(frame).catch(e => { status('Something went wrong while building the world: ' + e.message); console.error(e); });

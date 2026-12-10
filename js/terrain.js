@@ -1,5 +1,5 @@
 // terrain.js: height field, ground colours (grass, farm fields, rock, sand), sea, roads and tree instancing.
-import { THREE, rnd } from './kit.js';
+import { THREE, rnd, TX } from './kit.js';
 
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
 function vn(x, z) {
@@ -10,21 +10,41 @@ function vn(x, z) {
 export function fbm(x, z, o = 5) { let t = 0, a = 1, f = 1, n = 0; for (let i = 0; i < o; i++) { t += vn(x * f, z * f) * a; n += a; a *= .5; f *= 2.03; } return t / n; }
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// Raw landscape before settlements flatten it: rolling hills, mountains to the north, sea to the east.
+// Raw landscape: a round island with a central mountain, rolling hills and a ragged coast.
 function raw(x, z, W) {
-  let h = 9 + (fbm(x * .0028 + 3, z * .0028 + 9) - .5) * 55 + (fbm(x * .012, z * .012) - .5) * 6;
-  h += sm(260, 820, -z) * Math.pow(fbm(x * .006 + 40, z * .006), 2) * 300;
-  const coast = W.coastX + (fbm(z * .004, 3.3) - .5) * 160;
-  h -= sm(coast - 90, coast + 40, x) * (h + 14);
+  const I = W.island, dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz);
+  let h = 10 + (fbm(x * .0028 + 3, z * .0028 + 9) - .5) * 45 + (fbm(x * .012, z * .012) - .5) * 6;
+  h += Math.pow(Math.max(0, 1 - d / (I.r * .5)), 1.5) * 190 * (.55 + .8 * fbm(x * .01 + 5, z * .01));
+  const a = Math.atan2(dz, dx), rc = I.r + (fbm(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9) - .5) * 140;
+  h -= sm(rc - 120, rc + 30, d) * (h + 16);
   return h;
 }
-// Height function including flattened plateaus under every settlement and site.
+// Terraces: a city can step down toward the sea in columns of blocks (see world.js `terrace`).
+// Returns the extra height of the column holding local x. forTerrain shifts the step so the
+// smoothed ground always sits under the higher platform, never poking through the lower one.
+export function terraceH(T, lx, forTerrain = false) {
+  if (!T.terrace) return 0;
+  const { N, P, rise } = T.terrace;
+  const bi = Math.max(-N, Math.min(N - 1, Math.floor((lx + (forTerrain ? 11 : 0)) / P)));
+  return (bi >= 0 ? N - 1 - bi : N - 2 - bi) * rise;
+}
+// Height function: raw land, flattened (or terraced) under settlements and sites, then carved basins.
 export function makeHeight(W) {
-  const flats = [...W.settlements, ...(W.sites || [])];
-  for (const T of flats) T.y ??= Math.max(raw(T.x, T.z, W), 4);
+  const flats = [...W.settlements, ...(W.sites || [])].filter(f => f.flat !== false);
+  for (const T of W.settlements) T.y ??= Math.max(raw(T.x, T.z, W), T.minY ?? 4);
+  for (const S of W.sites || []) { const A = S.anchor && W.settlements.find(t => t.id === S.anchor); S.y ??= A ? A.y : Math.max(raw(S.x, S.z, W), S.minY ?? 4); }
+  const carves = [];
+  for (const c of W.carves || []) {
+    carves.push(c);
+    if (c.to) { const L = Math.hypot(c.to[0] - c.x, c.to[1] - c.z); for (let t = 0; t <= L; t += c.w / 2) carves.push({ x: c.x + (c.to[0] - c.x) * t / L, z: c.z + (c.to[1] - c.z) * t / L, r: c.w / 2 }); }
+  }
   return (x, z) => {
     let h = raw(x, z, W);
-    for (const f of flats) { const d = Math.max(Math.abs(x - f.x), Math.abs(z - f.z)); const w = 1 - sm(f.r + 4, f.r + 70, d); if (w > 0) h += (f.y - h) * w; }
+    for (const f of flats) {
+      const d = Math.max(Math.abs(x - f.x), Math.abs(z - f.z)), w = 1 - sm(f.r + 4, f.r + 70, d);
+      if (w > 0) h += (f.y + terraceH(f, x - f.x, true) - h) * w;
+    }
+    for (const c of carves) { const e = Math.hypot(x - c.x, z - c.z); if (e < c.r + 14) h = Math.min(h, -7 + (h + 7) * sm(c.r - 3, c.r + 14, e)); }
     return h;
   };
 }
@@ -45,7 +65,7 @@ export function field(W, x, z) {
 export const inSettlement = (W, x, z, pad = 0) => [...W.settlements, ...(W.sites || [])].some(T => Math.max(Math.abs(x - T.x), Math.abs(z - T.z)) < T.r + pad);
 
 export function buildTerrain(scene, H, W) {
-  const S = W.size, N = 300, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2);
+  const S = W.size, N = 340, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2); g.translate(W.island.x, 0, W.island.z);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, H(pos.getX(i), pos.getZ(i)));
   g.computeVertexNormals();
@@ -65,15 +85,16 @@ export function buildTerrain(scene, H, W) {
     col.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); m.receiveShadow = true; scene.add(m);
+  const gt = TX.ground.clone(); gt.repeat.set(S / 9, S / 9); gt.needsUpdate = true;
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: gt })); m.receiveShadow = true; scene.add(m);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000), new THREE.MeshPhongMaterial({ color: 0x2b7fae, shininess: 80, specular: 0x9fd6f0, transparent: true, opacity: .9 }));
   sea.rotation.x = -Math.PI / 2; sea.position.y = 0; scene.add(sea);
   return { ground: m, sea };
 }
 
 // A winding path from a to b, sampled every 5 m.
-export function path(a, b, wob = 30) {
-  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), n = Math.max(2, Math.ceil(L / 5)), px = -dz / L, pz = dx / L, pts = [];
+export function path(a, b, wob = 30, step = 5) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), n = Math.max(2, Math.ceil(L / step)), px = -dz / L, pz = dx / L, pts = [];
   const f = .5 + rnd();
   for (let i = 0; i <= n; i++) { const t = i / n, o = Math.sin(t * Math.PI * 2 * f) * Math.sin(t * Math.PI) * wob; pts.push([a[0] + dx * t + px * o, a[1] + dz * t + pz * o]); }
   return pts;
@@ -95,8 +116,8 @@ export function buildRoad(scene, H, pts, w = 7) {
 // Countryside trees: forests on hills, scattered cypress and pines, cypress rows along roads.
 export function scatterTrees(H, W, trees, roads) {
   for (let i = 0; i < 9000; i++) {
-    const x = (rnd() - .5) * W.size * .95, z = (rnd() - .5) * W.size * .95, h = H(x, z);
-    if (h < 2.5 || h > 95 || inSettlement(W, x, z, 12) || field(W, x, z) || slope(H, x, z) > .8) continue;
+    const x = W.island.x + (rnd() - .5) * W.size * .95, z = W.island.z + (rnd() - .5) * W.size * .95, h = H(x, z);
+    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || field(W, x, z) || slope(H, x, z) > .8) continue;
     const forest = fbm(x * .008 + 7, z * .008) > .55;
     if (!forest && rnd() > .12) continue;
     trees.push({ x, z, y: h, type: forest ? (rnd() < .6 ? 'pine' : 'oak') : (rnd() < .5 ? 'cypress' : 'olive'), s: .8 + rnd() * .6 });

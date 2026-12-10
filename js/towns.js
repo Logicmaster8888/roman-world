@@ -1,52 +1,110 @@
 // towns.js: settlement layouts. A settlement is data (see world.js); its tier picks the layout here.
-import { THREE, M, rnd, pick, ROOFS, box, roof, bld, tree, mk, G } from './kit.js';
+import { THREE, M, rnd, pick, ROOFS, box, roof, bld, tree, mk, G, marker } from './kit.js';
+import { terraceH } from './terrain.js';
 import * as R from './buildings/roman.js';
 import * as Gk from './buildings/greek.js';
+import * as C from './buildings/civic.js';
+import * as Hb from './buildings/harbor.js';
+import * as F from './buildings/farm.js';
 
-// Every builder a settlement's `special` map can name. Add new building types here.
-export const BUILDERS = { ...R, ...Gk };
+// Every builder a settlement's `special` map (or a site's `type`) can name. Add new building types here.
+export const BUILDERS = { ...R, ...Gk, ...C, ...Hb, ...F };
 
-// Roman grid city: blocks of P metres, main roads crossing at a central forum, walls around.
+// Grid city on terraces stepping down to the sea (east). Blocks are P metres; main roads cross at the forum.
 function city(T, root) {
-  const N = T.blocks || 4, P = 32, E = N * P;
-  for (let i = -N; i <= N; i++) {
-    const main = i === 0, w = main ? 9 : 5, m = main ? M.main : M.street;
-    box(root, m, i * P, 0, w, 2 * E + 4, .06); box(root, m, 0, i * P, 2 * E + 4, w, .06);
+  const N = T.terrace?.N || T.blocks || 4, P = 32, E = N * P;
+  const hw = i => (i === 0 ? 4.5 : 2.5);                         // half-width of the street at grid line i
+  const col = i => Math.max(-N, Math.min(N - 1, i));
+  const Hc = i => terraceH(T, col(i) * P + 1);                    // height of block column i
+  const xa = i => i <= -N ? -E - 12 : i >= N ? E + 4 : i * P - hw(i) - .6;   // west edge of column i's platform
+  T.layout = { N, P, E, Hc, hw };                                 // used by life.js for walking routes
+
+  // terrace platforms (stone retaining walls)
+  for (let i = -N; i < N; i++) { const h = Hc(i); if (h > 0) box(root, M.terrace, (xa(i) + xa(i + 1)) / 2, 0, xa(i + 1) - xa(i), 2 * E + 22, h); }
+  // streets along z (one per grid line, on the lower column)
+  for (let i = -N; i <= N; i++) box(root, i === 0 ? M.main : M.street, i * P, 0, 2 * hw(i), 2 * E + 6, .06, Hc(i));
+  // streets along x, one segment per column, with stairs down to the next terrace
+  for (let j = -N; j <= N; j++) for (let i = -N; i < N; i++) {
+    const w = 2 * hw(j), x0 = xa(i), x1 = xa(i + 1), h = Hc(i), h2 = Hc(i + 1);
+    box(root, j === 0 ? M.main : M.street, (x0 + x1) / 2, j * P, x1 - x0, w, .06, h);
+    if (h2 < h && i < N - 1) for (let k = 0; k < 4; k++) box(root, M.stone, x1 + (k + .5) * .8, j * P, .8, w, (h - h2) * (4 - k) / 5, h2);
   }
-  const half = i => (i === 0 ? 4.5 : 2.5) + .6;
   const used = new Set();
   const mark = (bi, bj, sx = 1, sz = 1) => { for (let a = 0; a < sx; a++) for (let b = 0; b < sz; b++) used.add(`${bi + a},${bj + b}`); };
+  const rect = (bi, bj, sx = 1, sz = 1) => {
+    const x0 = bi * P + hw(bi) + .6, x1 = (bi + sx) * P - hw(bi + sx) - .6, z0 = bj * P + hw(bj) + .6, z1 = (bj + sz) * P - hw(bj + sz) - .6;
+    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 };
+  };
+  const level = (y) => { const g = new THREE.Group(); g.position.y = y; root.add(g); return g; };
   // forum: the four blocks round the crossing
-  mark(-1, -1, 2, 2); R.forum(root, 2 * P - 6);
-  // special districts from the settlement's data: "bi,bj": {type, span:[sx,sz]}
+  mark(-1, -1, 2, 2); R.forum(level(Hc(0)), 2 * P - 6);
+  // special districts from data: "bi,bj": {type, span:[sx,sz]}
   for (const [key, spec] of Object.entries(T.special || {})) {
     const [bi, bj] = key.split(',').map(Number), [sx, sz] = spec.span || [1, 1];
     mark(bi, bj, sx, sz);
-    const x0 = bi * P + half(bi), x1 = (bi + sx) * P - half(bi + sx), z0 = bj * P + half(bj), z1 = (bj + sz) * P - half(bj + sz);
-    const L = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 };
-    if (sx > 1 || sz > 1) box(root, M.pave, L.x, L.z, L.w + 4, L.d + 4, .1);   // pave over inner streets
-    BUILDERS[spec.type](root, L);
+    const L = rect(bi, bj, sx, sz); let hs = 0; for (let a = 0; a < sx; a++) hs = Math.max(hs, Hc(bi + a));
+    if (sx > 1 || sz > 1) {
+      box(root, M.terrace, L.x, L.z, L.w + 2, L.d + 2, hs + .02);
+      box(root, M.pave, L.x, L.z, L.w + 4, L.d + 4, .1, hs);
+    }
+    BUILDERS[spec.type](level(hs), L, spec);
   }
-  for (let bi = -N; bi < N; bi++) for (let bj = -N; bj < N; bj++) {
-    if (used.has(`${bi},${bj}`)) continue;
-    const x0 = bi * P + half(bi), x1 = (bi + 1) * P - half(bi + 1), z0 = bj * P + half(bj), z1 = (bj + 1) * P - half(bj + 1);
-    fillBlock(root, { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 });
+  for (let bi = -N; bi < N; bi++) for (let bj = -N; bj < N; bj++) if (!used.has(`${bi},${bj}`)) fillBlock(level(Hc(bi)), rect(bi, bj));
+  // cypress rows along the main roads
+  for (let t = -E + 12; t < E - 8; t += 9) if (Math.abs(t) > P + 4) for (const s of [-1, 1]) {
+    tree(level(Hc(0)), s * 5.8, t, 'cypress', .8);
+    const cx = Math.floor((t + 3.1) / P); if (Math.abs(t - Math.round(t / P) * P) > 6) tree(level(Hc(cx)), t, s * 5.8, 'cypress', .8);
   }
-  // cypress along the main roads
-  for (let t = -E + 12; t < E - 8; t += 9) if (Math.abs(t) > P + 4) for (const s of [-1, 1]) { tree(root, s * 5.8, t, 'cypress', .8); tree(root, t, s * 5.8, 'cypress', .8); }
-  R.walls(root, E + 8);
+  // fountains at some crossings
+  for (let i = -N + 1; i < N; i++) for (let j = -N + 1; j < N; j++) if (i && j && rnd() < .12) C.fountain(level(Hc(i)), i * P, j * P, .55);
+  cityWalls(root, T, N, P, E, Hc, xa);
+}
+
+// Land walls on the north, west and south; the east side opens onto the harbour.
+function cityWalls(root, T, N, P, E, Hc, xa) {
+  const r = E + 8, Wd = 3;
+  const seg = (x0, x1, z, h) => { if (x1 - x0 < .5) return; box(root, M.wall, (x0 + x1) / 2, z, x1 - x0, Wd, h);
+    for (let x = x0 + 1.2; x < x1 - .6; x += 2.4) box(root, M.wall, x, z + Math.sign(z) * 1.1, 1.2, .8, 1.2, h); };
+  const tower = (x, z, h, w = 6.5) => { box(root, M.wall, x, z, w, w, h + 3.5); roof(root, M.roofC, x, z, w, w, h + 3.5, 2.6); };
+  for (const s of [-1, 1]) {
+    const z = s * r, wall = bld(root, 'City wall', 'Land wall with towers. The sea side is guarded by the harbour moles.', 0, 0);
+    for (let i = -N; i < N; i++) {
+      const h = Hc(i) + 8, x0 = Math.max(xa(i), -r), x1 = i === N - 1 ? E + 6 : xa(i + 1);
+      if (x0 < -6 && x1 > 6) { seg(x0, -6, z, h); seg(6, x1, z, h); } else if (x1 <= -6 || x0 >= 6) seg(x0, x1, z, h); else if (x1 > 6) seg(6, x1, z, h); else seg(x0, -6, z, h);
+      if ((i + N) % 2 === 0 && Math.abs(i * P) > 12) tower(x0 + 1, z, h);
+    }
+    tower(E + 6, z, Hc(N - 1) + 8, 8);
+    gate(root, 0, z, Hc(0), s < 0 ? 'North gate' : 'South gate', 0);
+  }
+  const hW = Hc(-N) + 8, x = -r;
+  for (const [z0, z1] of [[-r, -6], [6, r]]) {
+    box(root, M.wall, x, (z0 + z1) / 2, Wd, z1 - z0, hW);
+    for (let z = z0 + 1.2; z < z1 - .6; z += 2.4) box(root, M.wall, x - 1.1, z, .8, 1.2, 1.2, hW);
+  }
+  for (let z = -r; z <= r; z += r / 3) if (Math.abs(z) > 10) tower(x, z, hW);
+  gate(root, x, 0, Hc(-N), 'West gate', Math.PI / 2);
+}
+function gate(root, x, z, y, name, ry) {
+  const g = new THREE.Group(); g.position.y = y; root.add(g);
+  const gt = bld(g, name, 'Twin-towered gate. Roads leave here for the countryside.', x, z, ry);
+  for (const sx of [-9, 9]) { box(gt, M.wall, sx, 0, 7, 7.5, 13); roof(gt, M.roofC, sx, 0, 7, 7.5, 13, 2.8); }
+  box(gt, M.wall, 0, 0, 11.5, 4, 3.6, 9.4);
+  for (let k = -5; k <= 5; k += 2.5) box(gt, M.wall, k, 1.5, 1.1, .8, 1.1, 13);
+  marker(gt, 0, 0, { kind: 'gate', name });
 }
 
 function halves(L, alongX) {
   return alongX ? [-1, 1].map(s => ({ x: L.x + s * L.w / 4, z: L.z, w: L.w / 2 - .6, d: L.d }))
                 : [-1, 1].map(s => ({ x: L.x, z: L.z + s * L.d / 4, w: L.w, d: L.d / 2 - .6 }));
 }
-function fillBlock(root, L) {
-  const r = rnd();
-  if (r < .42) R.domus(root, L);
-  else if (r < .72) halves(L, rnd() < .5).forEach(h => (rnd() < .5 ? R.insula : R.houses)(root, h));
-  else if (r < .93) halves(L, true).flatMap(h => halves(h, false)).forEach(q => (rnd() < .2 ? R.garden : R.houses)(root, q));
-  else R.garden(root, L);
+// A dense mix, like a lived-in Mediterranean city: courtyard houses, tall apartment blocks,
+// workshops and whitewashed Greek houses, with the odd garden.
+function fillBlock(p, L) {
+  const r = rnd(), small = [R.insula, R.houses, Gk.greekHouses, Gk.greekHouses];
+  if (r < .3) R.domus(p, L);
+  else if (r < .68) halves(L, rnd() < .5).forEach(h => pick(small)(p, h));
+  else if (r < .95) halves(L, true).flatMap(h => halves(h, false)).forEach(q => (rnd() < .1 ? R.garden : pick([R.houses, Gk.greekHouses]))(p, q));
+  else R.garden(p, L);
 }
 
 // Village: palisade, dirt crossroads, farmhouses and a hall.
@@ -61,6 +119,7 @@ function village(T, root) {
   });
   const hall = bld(root, 'Village hall', 'Where the elders meet and the harvest is stored.', 10, -11);
   box(hall, M.plaster2, 0, 0, 13, 8, 4.2); roof(hall, M.thatch, 0, 0, 13, 8, 4.2, 3);
+  C.well(root, -4, 4);
   const spots = [[10, -11]];
   for (let k = 0; k < 120 && spots.length < 16; k++) {
     const x = (rnd() - .5) * 2 * (r - 7), z = (rnd() - .5) * 2 * (r - 7);
@@ -79,5 +138,11 @@ export const TIERS = { city, village };
 export function buildSettlement(T) {
   const root = new THREE.Group(); root.position.set(T.x, T.y, T.z);
   TIERS[T.tier](T, root);
+  return root;
+}
+// A site is one landmark on its own flattened ground (amphitheatre, labyrinth, camp, villa...).
+export function buildSite(S) {
+  const root = new THREE.Group(); root.position.set(S.x, S.y, S.z);
+  BUILDERS[S.type](root, { x: 0, z: 0, w: 2 * S.r, d: 2 * S.r }, S);
   return root;
 }

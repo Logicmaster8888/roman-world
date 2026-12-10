@@ -2,7 +2,8 @@
 // Every building is made from these few primitives, so a later port (e.g. Unity)
 // only has to swap this file's helpers for prefabs.
 import * as THREE from 'three';
-export { THREE };
+import * as TX from './textures.js';
+export { THREE, TX };
 
 // ---------- seeded random ----------
 let _s = 7;
@@ -11,12 +12,19 @@ export const rnd = () => (_s = (_s * 16807) % 2147483647) / 2147483647;
 export const pick = a => a[(rnd() * a.length) | 0];
 
 // ---------- materials ----------
-const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+// uv: planar texture scale (1 / metres per tile) used by the baker for textured materials.
+const lam = (c, o = {}, uv) => { const m = new THREE.MeshLambertMaterial({ color: c, ...o }); if (uv) m.userData.uv = uv; return m; };
 const two = { side: THREE.DoubleSide };
+const tiled = { side: THREE.DoubleSide, map: TX.tiles }, paved = { map: TX.paving };
 export const M = {
   plaster: lam(0xf0e9da), plaster2: lam(0xe6dbc4), marble: lam(0xf6f3ec), stone: lam(0xd3caB2),
-  wall: lam(0xc8bda3), pave: lam(0xd2cbb9), street: lam(0xa29c8f), main: lam(0xb9b19f),
-  roofA: lam(0xb4532e, two), roofB: lam(0xc36b3d, two), roofC: lam(0x9c4828, two), thatch: lam(0xb59b5d, two),
+  wall: lam(0xc8bda3), pave: lam(0xded7c4, paved, 1 / 7), street: lam(0xaaa395, paved, 1 / 5), main: lam(0xc4bba8, paved, 1 / 6),
+  roofA: lam(0xc05a32, tiled, 1 / 2.2), roofB: lam(0xcf7441, tiled, 1 / 2.2), roofC: lam(0xa84e2c, tiled, 1 / 2.2), thatch: lam(0xb59b5d, two),
+  sand: lam(0xd9c99a), water: lam(0x3f8db5), cloth: lam(0xe9dfc7), red: lam(0xa3322a, two), iron: lam(0x5a5a5e),
+  terrace: lam(0xcbbd9c), white: lam(0xf7f5ef), white2: lam(0xeeeae0), blue: lam(0x2f6fb0), sky: lam(0x6aa6d8),
+  ochre: lam(0xd19a3a, two), green: lam(0x5d8a3a, two), purple: lam(0x7a4a8c, two), fruit: lam(0xe07a2a), olivev: lam(0x7d8f3a),
+  fire: new THREE.MeshBasicMaterial({ color: 0xffb347 }),
+  mazeStone: lam(0x8f8574), amphora: lam(0xb86a3e), vine: lam(0x4f7a2c), wool: lam(0xeeeae0), cow: lam(0x7a5838), ridge: lam(0x8e3e22),
   garden: lam(0x6c9343), lawn: lam(0x86a84e), pool: lam(0x3f8db5), dark: lam(0x3a2f28), wood: lam(0x6e4e30),
   dirt: lam(0xb4a27e), bronze: lam(0x34453a), gold: lam(0xd8a940), awning: lam(0xb8462e, two), awning2: lam(0xe4d6a8, two),
   hay: lam(0xd9bd6a),
@@ -56,7 +64,14 @@ export function roofGeo(w, d, h, gable = false, o = .6) {
   g.computeVertexNormals(); if (rot) g.rotateY(Math.PI / 2);
   roofCache.set(key, g); return g;
 }
-export const roof = (p, mat, x, z, w, d, y, h, gable = false, o) => mk(p, roofGeo(w, d, h, gable, o), mat, x, y, z);
+export function roof(p, mat, x, z, w, d, y, h, gable = false, o = .6) {
+  const m = mk(p, roofGeo(w, d, h, gable, o), mat, x, y, z);
+  if (mat !== M.thatch) {                       // ridge cap along the ridge line
+    const long = Math.max(w, d) + 2 * o, short = Math.min(w, d) + 2 * o, len = gable ? long : long - short;
+    if (len > .4) mk(p, G.box, M.ridge, x, y + h - .12, z, w >= d ? len : .4, .26, w >= d ? .4 : len);
+  }
+  return m;
+}
 
 export function column(p, x, z, y, h, r = .42, mat = M.marble) {
   mk(p, G.col, mat, x, y, z, r, h, r);
@@ -97,13 +112,20 @@ export function tree(p, x, z, type = 'cypress', s = 1) {
   const o = new THREE.Object3D(); o.position.set(x, 0, z); o.userData.tree = { type, s }; p.add(o); return o;
 }
 
+// Generic marker for things that move or need their own mesh (ships, people spots...). Resolved at bake.
+export function marker(p, x, z, data, y = 0, ry = 0) {
+  const o = new THREE.Object3D(); o.position.set(x, y, z); o.rotation.y = ry; o.userData.marker = data; p.add(o); return o;
+}
+
 // ---------- bake: merge a built town into one mesh per material ----------
-export function bake(root, trees, picks) {
+export function bake(root, trees, picks, markers = []) {
   root.updateMatrixWorld(true);
   for (const g of PICKS) if (!g.userData.box) { g.userData.box = new THREE.Box3().setFromObject(g); picks.push(g.userData); }
   const buckets = new Map(), v = new THREE.Vector3();
   root.traverse(o => {
     if (o.userData.tree) { o.getWorldPosition(v); trees.push({ x: v.x, z: v.z, y: v.y, ...o.userData.tree }); return; }
+    if (o.userData.marker) { o.getWorldPosition(v); const q = new THREE.Quaternion(); o.getWorldQuaternion(q);
+      markers.push({ x: v.x, y: v.y, z: v.z, ry: new THREE.Euler().setFromQuaternion(q, 'YXZ').y, ...o.userData.marker }); return; }
     if (!o.isMesh) return;
     const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
@@ -118,6 +140,11 @@ export function bake(root, trees, picks) {
     for (const g of list) { P.set(g.attributes.position.array, off * 3); N.set(g.attributes.normal.array, off * 3); off += g.attributes.position.count; g.dispose(); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    if (mat.map && mat.userData.uv) {           // planar mapping from above
+      const k = mat.userData.uv, U = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) { const nx = Math.abs(N[i * 3]), nz = Math.abs(N[i * 3 + 2]); U[i * 2] = (nx > .9 ? P[i * 3 + 2] : P[i * 3]) * k; U[i * 2 + 1] = (nz > .9 || nx > .9 ? P[i * 3 + 1] : P[i * 3 + 2]) * k; }
+      geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+    }
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; out.add(m);
   }
