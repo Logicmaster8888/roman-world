@@ -1,11 +1,14 @@
 // main.js: renderer, sky and light, strategy camera, street-level walking, click-to-inspect and the HUD.
 import { THREE, seed, bake } from './kit.js';
 import { WORLD } from './world.js';
-import { makeHeight, buildTerrain, path, buildRoad, scatterTrees, buildTrees, terraceH } from './terrain.js';
+import { makeHeight, buildTerrain, buildRoad, scatterTrees, buildTrees, terraceH } from './terrain.js';
 import { buildSettlement, buildSite } from './towns.js';
 import { aqueduct } from './buildings/aqueduct.js';
 import { crops } from './buildings/farm.js';
 import { createLife } from './life.js';
+import { createArmy } from './army.js';
+import { createWork } from './workers.js';
+import { armyPanel } from './armyui.js';
 
 const $ = id => document.getElementById(id);
 const status = t => { $('load').textContent = t; };
@@ -142,6 +145,7 @@ function select(x, y) {
   const d = document.createElement('p'); d.textContent = best.info.desc;
   const t = document.createElement('p'); t.className = 'where'; t.textContent = best.town || '';
   $('info').append(h, d, t);
+  if (panel && GROUNDS[best.info.name]) panel.open(GROUNDS[best.info.name]);
 }
 
 // ---------- places list and labels ----------
@@ -170,22 +174,24 @@ function labels() {
 }
 
 // ---------- build the world ----------
-let life = null;
+let life = null, army = null, work = null, panel = null;
+// clicking a training ground opens the training panel on that side
+const GROUNDS = { 'Campus Martius': 'rome', 'Legion camp': 'rome', 'Gymnasium': 'greece', 'Naval harbour': 'greece' };
 async function build() {
   seed(WORLD.seed);
   status('Raising the island…'); await tick();
   H = makeHeight(WORLD);
   buildTerrain(scene, H, WORLD);
-  const roadPts = WORLD.roads.map(r => path(r.from, r.to, r.wob));
-  for (const p of roadPts) buildRoad(scene, H, p);
+  const roadPts = WORLD._roads;
+  for (const p of roadPts) buildRoad(scene, p);
   const trees = [], markers = [];
   const add = (root, name) => { const n = picks.length; scene.add(bake(root, trees, picks, markers)); for (let i = n; i < picks.length; i++) picks[i].town = name; };
   for (const T of WORLD.settlements) { status(`Building ${T.name}…`); await tick(); add(buildSettlement(T), T.name); }
-  status('Building the harbour, the camp and the Labyrinth…'); await tick();
+  status('Raising temples, theatres and the harbour…'); await tick();
   for (const S of WORLD.sites) add(buildSite(S), S.label || (S.anchor ? 'Atlantis' : 'Countryside'));
   for (const A of WORLD.aqueducts) {
     const T = WORLD.settlements[0], end = T.y + terraceH(T, -T.terrace.N * T.terrace.P + 1) + 7;
-    add(aqueduct(H, { ...A, y0: Math.max(H(...A.from) + .5, end + 10), y1: end }), 'Atlantis');
+    add(aqueduct(H, { ...A, y0: Math.max(H(...A.from) + .5, end + 13), y1: end + 3 }), 'Atlantis');
   }
   status('Sowing wheat and planting vines…'); await tick();
   crops(scene, H, WORLD, trees);
@@ -193,9 +199,15 @@ async function build() {
   buildTrees(scene, trees);
   status('Filling the streets…'); await tick();
   life = createLife(scene, WORLD, H, ground, markers, roadPts);
+  status('Mustering the legions…'); await tick();
+  army = createArmy(scene, WORLD, ground, markers);
+  work = createWork(scene, WORLD, ground, markers, H);
   makeUI(); select();
+  panel = armyPanel(army, { flyTo, goTo: name => { const P = places.find(p => p.name === name); if (P) flyTo(P); } });
+  $('trainbtn').addEventListener('click', () => panel.toggle());
   $('loading').remove();
-  window.__world = { picks: picks.length, trees: trees.length, markers: markers.length };
+  window.__atlantis = { cam, places, army, setMode, walker, flyTo, scene };   // handy from the browser console
+  window.__world = { picks: picks.length, trees: trees.length, markers: markers.length, units: army.units.length, kinds: [...new Set(markers.map(m => m.kind + (m.job ? ':' + m.job : '')))].join(' ') };
 }
 
 $('walk').addEventListener('click', () => setMode(mode === 'walk' ? 'map' : 'walk', mode === 'map' ? { x: 0, z: 26 } : null));
@@ -217,6 +229,9 @@ function frame() {
     if (goal) { const k = 1 - Math.exp(-dt * 3); cam.tx += (goal.tx - cam.tx) * k; cam.tz += (goal.tz - cam.tz) * k; cam.dist += (goal.dist - cam.dist) * k; if (Math.abs(goal.tx - cam.tx) < .5 && Math.abs(goal.tz - cam.tz) < .5) goal = null; }
   }
   if (life) life(dt, time);
+  if (army) army.update(dt, time);
+  if (work) work(dt, time);
+  if (panel) panel.tick();
   placeCamera(); if (places.length) labels();
   renderer.render(scene, camera);
 }

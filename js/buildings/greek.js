@@ -115,21 +115,6 @@ export function greekTheater(p, L) {
   marker(g, cx - R * .5, 0, { kind: 'crowd', r: R * .45, n: 25, sit: true }, .5 + rows * .25);
 }
 
-// Acropolis: a raised sacred rock with the great Temple of Poseidon, a smaller temple and a golden statue.
-export function acropolis(p, L) {
-  const g = bld(p, 'Acropolis', 'Sacred high ground of Atlantis, crowned by the Temple of Poseidon.', L.x, L.z);
-  const W = L.w, D = L.d, hp = 6, x1 = W / 2 - 13;
-  box(g, M.stone, (-W / 2 + 1 + x1) / 2, 0, x1 + W / 2 - 1, D - 2, hp);
-  for (let k = 0; k < 12; k++) box(g, M.marble, x1 + k * 1 + .5, 0, 1, 16, hp * (12 - k) / 12);   // great stair
-  for (const s of [-1, 1]) { box(g, M.marble, x1 + 6, s * 8.6, 12, 1.2, 1.2, 0); column(g, x1 - .6, s * 6, hp, 7, .5); }
-  greekTemple(g, (-W / 2 + x1) / 2 - 1, -4, Math.PI / 2, { name: 'Temple of Poseidon', desc: 'The greatest temple of Atlantis: 8 by 13 columns of white marble around the god\'s inner shrine.', nx: 8, nz: 13, ch: 11, y0: hp });
-  greekTemple(g, (-W / 2 + x1) / 2 + 2, D / 2 - 9, Math.PI / 2, { name: 'Temple of Athena', desc: 'Small Ionic temple to the goddess of wisdom.', nx: 4, nz: 6, sp: 2.8, ch: 7, y0: hp });
-  const top = new THREE.Group(); top.position.y = hp; g.add(top);
-  statue(top, x1 - 9, D / 2 - 10, -Math.PI / 2, { name: 'Golden Poseidon', desc: 'Poseidon with his trident, gilded so sailors see him flash from the sea.', mat: M.gold, trident: true, s: 1.2 });
-  for (let z = -D / 2 + 4; z < D / 2 - 3; z += 5) tree(top, -W / 2 + 3, z, 'cypress', .9);
-  rail(top, x1 - .5, -D / 2 + 1.5, x1 - .5, -9, 0, 1.1); rail(top, x1 - .5, 9, x1 - .5, D / 2 - 1.5, 0, 1.1);
-}
-
 // Greek agora: market square framed by stoas, with an altar, a fountain and stalls.
 export function agora(p, L) {
   const g = bld(p, 'Agora', 'The Greek market square and meeting place, framed by long stoas.', L.x, L.z);
@@ -145,6 +130,6 @@ export function agora(p, L) {
 
 // Small seaside temple on one block.
 export function seaShrine(p, L) {
-  greekTemple(p, L.x, L.z, Math.PI / 2, { name: 'Shrine of the Sea', desc: 'Sailors leave offerings here before a voyage.', nx: 4, nz: 6, sp: 2.8, ch: 7 });
+  greekTemple(p, L.x, L.z, Math.PI / 2, { name: 'Temple of Poseidon', desc: 'Poseidon\'s own temple on the waterfront, like the one at Sounion. Sailors leave offerings here before a voyage.', nx: 6, nz: 8, sp: 2.8, ch: 8 });
   tree(p, L.x - L.w / 2 + 2, L.z - L.d / 2 + 2, 'cypress', .8); tree(p, L.x - L.w / 2 + 2, L.z + L.d / 2 - 2, 'cypress', .8);
 }

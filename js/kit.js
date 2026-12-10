@@ -28,6 +28,8 @@ export const M = {
   garden: lam(0x6c9343), lawn: lam(0x86a84e), pool: lam(0x3f8db5), dark: lam(0x3a2f28), wood: lam(0x6e4e30),
   dirt: lam(0xb4a27e), bronze: lam(0x34453a), gold: lam(0xd8a940), awning: lam(0xb8462e, two), awning2: lam(0xe4d6a8, two),
   hay: lam(0xd9bd6a),
+  mud: lam(0xcfae84), mud2: lam(0xdcc29a), pompeii: lam(0xa8402e), ochreWall: lam(0xd9b060), shutter: lam(0x5b4128), linen: lam(0xf2ede0, two),
+  straw: lam(0xd8c27a), target: lam(0xc23a2a),
 };
 export const ROOFS = [M.roofA, M.roofB, M.roofC];
 
@@ -106,6 +108,11 @@ export function bld(parent, name, desc, x, z, ry = 0) {
 export function lot(parent, name, desc, L) {
   const tall = L.d > L.w, g = bld(parent, name, desc, L.x, L.z, tall ? Math.PI / 2 : 0);
   return { g, w: tall ? L.d : L.w, d: tall ? L.w : L.d };
+}
+// A lot whose front (local +z) faces a street. L.dir: 0 = +z (south), 1 = +x (east), 2 = -z (north), 3 = -x (west).
+export function face(parent, name, desc, L) {
+  const dir = L.dir || 0, side = dir % 2 === 1, g = bld(parent, name, desc, L.x, L.z, [0, Math.PI / 2, Math.PI, -Math.PI / 2][dir]);
+  return { g, w: side ? L.d : L.w, d: side ? L.w : L.d };
 }
 // Tree marker: resolved to world position when the town is baked.
 export function tree(p, x, z, type = 'cypress', s = 1) {

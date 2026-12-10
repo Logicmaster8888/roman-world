@@ -17,7 +17,7 @@ export function courtRing(g, W, D, t, h, rm, open = -1, tall = -1) {
 }
 
 export function domus(p, L) {
-  const { g, w, d } = lot(p, 'Domus', 'Courtyard house of a well-off family. The rooms open onto an atrium with a rain pool.', L);
+  const { g, w, d } = lot(p, 'Domus', 'Roman middle-class home of brick and stucco. Rooms open onto an atrium with a rain pool, and behind it a garden ringed by columns (the peristylium).', L);
   const W = w - 2, D = d - 2, t = Math.min(6 + rnd() * 1.5, Math.min(W, D) / 3.2), h = 4.2 + rnd();
   courtRing(g, W, D, t, h, pick(ROOFS), rnd() < .35 ? (rnd() * 4) | 0 : -1, rnd() < .4 ? 0 : -1);
   const cw = W - 2 * t, cd = D - 2 * t;
@@ -28,7 +28,7 @@ export function domus(p, L) {
 }
 
 export function insula(p, L) {
-  const { g, w, d } = lot(p, 'Insula', 'Apartment block. Shops on the ground floor, rented rooms above.', L);
+  const { g, w, d } = lot(p, 'Insula', 'Multi-storey insula apartment block for working families. Shops on the ground floor, rented flats above; the higher the floor, the cheaper the rent.', L);
   const W = w - 1.2, D = d - 1.2, h = 7.5 + rnd() * 2.5, rm = pick(ROOFS);
   if (D > 15 && rnd() < .6) { courtRing(g, W, D, 6, h, rm); box(g, M.dirt, 0, 0, W - 12, D - 12, .12); }
   else { box(g, M.plaster, 0, 0, W, D, h); roof(g, rm, 0, 0, W, D, h, 1.8); }

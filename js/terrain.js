@@ -10,13 +10,14 @@ function vn(x, z) {
 export function fbm(x, z, o = 5) { let t = 0, a = 1, f = 1, n = 0; for (let i = 0; i < o; i++) { t += vn(x * f, z * f) * a; n += a; a *= .5; f *= 2.03; } return t / n; }
 export const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// Raw landscape: a round island with a central mountain, rolling hills and a ragged coast.
+// Raw landscape: a round island with a central mountain, broad rolling hills and a ragged coast.
+// Few noise octaves and low frequencies keep the ground smooth.
 function raw(x, z, W) {
   const I = W.island, dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz);
-  let h = 10 + (fbm(x * .0028 + 3, z * .0028 + 9) - .5) * 45 + (fbm(x * .012, z * .012) - .5) * 6;
-  h += Math.pow(Math.max(0, 1 - d / (I.r * .5)), 1.5) * 190 * (.55 + .8 * fbm(x * .01 + 5, z * .01));
-  const a = Math.atan2(dz, dx), rc = I.r + (fbm(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9) - .5) * 140;
-  h -= sm(rc - 120, rc + 30, d) * (h + 16);
+  let h = 10 + (fbm(x * .0024 + 3, z * .0024 + 9, 3) - .5) * 40;
+  h += Math.pow(Math.max(0, 1 - d / (I.r * .5)), 1.6) * 190 * (.6 + .7 * fbm(x * .004 + 5, z * .004, 3));
+  const a = Math.atan2(dz, dx), rc = I.r + (fbm(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9, 4) - .5) * 140;
+  h -= sm(rc - 130, rc + 30, d) * (h + 16);
   return h;
 }
 // Terraces: a city can step down toward the sea in columns of blocks (see world.js `terrace`).
@@ -28,30 +29,106 @@ export function terraceH(T, lx, forTerrain = false) {
   const bi = Math.max(-N, Math.min(N - 1, Math.floor((lx + (forTerrain ? 11 : 0)) / P)));
   return (bi >= 0 ? N - 1 - bi : N - 2 - bi) * rise;
 }
-// Height function: raw land, flattened (or terraced) under settlements and sites, then carved basins.
+// Smooth version of the terraces for open ground outside the walls: straight ramps between column centres.
+function terraceRamp(T, lx) {
+  const { N, P } = T.terrace, f = Math.max(-N + .5, Math.min(N - .5, lx / P - .5)), i = Math.floor(f), t = f - i;
+  const at = c => terraceH(T, (Math.max(-N, Math.min(N - 1, c)) + .5) * T.terrace.P);
+  return at(i) + (at(i + 1) - at(i)) * t;
+}
+// Smooth curve through control points (Catmull-Rom), sampled about every `step` metres.
+export function route(ctrl, step = 4) {
+  const P = [ctrl[0], ...ctrl, ctrl[ctrl.length - 1]], out = [];
+  for (let i = 1; i < P.length - 2; i++) {
+    const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2], n = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let k = 0; k < n; k++) {
+      const t = k / n, t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  out.push(ctrl[ctrl.length - 1]); return out;
+}
+export const ROAD_W = 7;
+// Height function: raw land, flattened (or terraced) under settlements and sites, carved basins,
+// then a level bed along every road so roads read as clear, gently graded ways.
 export function makeHeight(W) {
   const flats = [...W.settlements, ...(W.sites || [])].filter(f => f.flat !== false);
   for (const T of W.settlements) T.y ??= Math.max(raw(T.x, T.z, W), T.minY ?? 4);
-  for (const S of W.sites || []) { const A = S.anchor && W.settlements.find(t => t.id === S.anchor); S.y ??= A ? A.y : Math.max(raw(S.x, S.z, W), S.minY ?? 4); }
+  for (const S of W.sites || []) {
+    const A = S.anchor && W.settlements.find(t => t.id === S.anchor);
+    S.y ??= A ? A.y + (S.at !== undefined ? terraceH(A, S.at) : 0) : Math.max(raw(S.x, S.z, W), S.minY ?? 4);
+  }
   const carves = [];
   for (const c of W.carves || []) {
     carves.push(c);
     if (c.to) { const L = Math.hypot(c.to[0] - c.x, c.to[1] - c.z); for (let t = 0; t <= L; t += c.w / 2) carves.push({ x: c.x + (c.to[0] - c.x) * t / L, z: c.z + (c.to[1] - c.z) * t / L, r: c.w / 2 }); }
   }
-  return (x, z) => {
+  const base = (x, z) => {
     let h = raw(x, z, W);
     for (const f of flats) {
-      const d = Math.max(Math.abs(x - f.x), Math.abs(z - f.z)), w = 1 - sm(f.r + 4, f.r + 70, d);
-      if (w > 0) h += (f.y + terraceH(f, x - f.x, true) - h) * w;
+      const ax = Math.abs(x - f.x), az = Math.abs(z - f.z), e = Math.hypot(Math.max(ax - f.r, 0), Math.max(az - f.r, 0));
+      const w = 1 - sm(4, 70, e); if (w <= 0) continue;
+      let t = 0;
+      if (f.terrace) { const cheb = Math.max(ax, az), st = terraceH(f, x - f.x, true); t = cheb < f.r - 2 ? st : st + (terraceRamp(f, x - f.x) - st) * sm(f.r - 2, f.r + 24, cheb); }
+      h += (f.y + t - h) * w;
     }
     for (const c of carves) { const e = Math.hypot(x - c.x, z - c.z); if (e < c.r + 14) h = Math.min(h, -7 + (h + 7) * sm(c.r - 3, c.r + 14, e)); }
     return h;
   };
+  // Roads: smooth routes with a graded height profile, rasterised so any point can ask how far the nearest road is.
+  const roads = (W.roads || []).map(r => { const p = route([r.from, ...(r.via || []), r.to]); p.name = r.name; return p; });
+  for (const p of roads) {
+    const g = p.map(([x, z]) => Math.max(base(x, z), .8)), n = g.length;
+    p.prof = g.map((v, i) => { let s = 0, c = 0; for (let k = -15; k <= 15; k++) { const j = i + k; if (j >= 0 && j < n) { s += g[j]; c++; } } return s / c; });
+    p.prof[0] = g[0]; p.prof[n - 1] = g[n - 1];                                   // meet the gates exactly
+    const G = .14, d = i => Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    for (let pass = 0; pass < 3; pass++) {                                         // no stretch steeper than 14%
+      for (let i = 1; i < n - 1; i++) p.prof[i] = Math.min(p.prof[i - 1] + G * d(i), Math.max(p.prof[i - 1] - G * d(i), p.prof[i]));
+      for (let i = n - 2; i > 0; i--) p.prof[i] = Math.min(p.prof[i + 1] + G * d(i + 1), Math.max(p.prof[i + 1] - G * d(i + 1), p.prof[i]));
+    }
+  }
+  const C = 3, I = W.island, x0 = I.x - W.size / 2, z0 = I.z - W.size / 2, n = Math.ceil(W.size / C) + 2;
+  const RD = new Float32Array(n * n).fill(99), RH = new Float32Array(n * n), reach = ROAD_W / 2 + 18;
+  for (const p of roads) for (let i = 0; i < p.length - 1; i++) {
+    const [ax, az] = p[i], [bx, bz] = p[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach - x0) / C)), i1 = Math.min(n - 1, Math.ceil((Math.max(ax, bx) + reach - x0) / C));
+    const j0 = Math.max(0, Math.floor((Math.min(az, bz) - reach - z0) / C)), j1 = Math.min(n - 1, Math.ceil((Math.max(az, bz) + reach - z0) / C));
+    for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) {
+      const px = x0 + a * C, pz = z0 + b * C, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2));
+      const d = Math.hypot(px - ax - dx * t, pz - az - dz * t), k = b * n + a;
+      if (d < RD[k]) { RD[k] = d; RH[k] = p.prof[i] + (p.prof[i + 1] - p.prof[i]) * t; }
+    }
+  }
+  const bil = (A, x, z) => {
+    const fx = (x - x0) / C, fz = (z - z0) / C, a = Math.floor(fx), b = Math.floor(fz);
+    if (a < 0 || b < 0 || a >= n - 1 || b >= n - 1) return 99;
+    const u = fx - a, v = fz - b, k = b * n + a;
+    return A[k] * (1 - u) * (1 - v) + A[k + 1] * u * (1 - v) + A[k + n] * (1 - u) * v + A[k + n + 1] * u * v;
+  };
+  const rd = (x, z) => bil(RD, x, z);
+  W._roads = roads; W._roadD = rd;
+  const Hf = (x, z) => {
+    let h = base(x, z); const d = rd(x, z);
+    if (d < ROAD_W / 2 + 11) h += (bil(RH, x, z) - h) * (1 - sm(ROAD_W / 2 + 1.5, ROAD_W / 2 + 11, d));
+    return h;
+  };
+  // Sites that straddle a road (a triumphal arch) snap onto it and turn to follow it.
+  // Sites on natural ground (flat: false, not anchored) take the real ground height; builders can ask S._H.
+  for (const S of W.sites || []) {
+    if (S.road) {
+      const R = roads.find(r => r.name === S.road); let bi = 0, bd = 1e9;
+      R.forEach(([x, z], i) => { const d = Math.hypot(x - S.x, z - S.z); if (d < bd) { bd = d; bi = i; } });
+      const i = Math.max(1, Math.min(R.length - 2, bi));
+      S.x = R[bi][0]; S.z = R[bi][1]; S.y = R.prof[bi]; S.ry = Math.atan2(R[i + 1][0] - R[i - 1][0], R[i + 1][1] - R[i - 1][1]);
+    } else if (S.flat === false && !S.anchor) S.y = Hf(S.x, S.z);
+    S._H = Hf;
+  }
+  return Hf;
 }
 export const slope = (H, x, z) => { const e = 2; return Math.hypot(H(x + e, z) - H(x - e, z), H(x, z + e) - H(x, z - e)) / (2 * e); };
 
 // Farm fields in a ring around each settlement. Returns 0 (none) or a field colour index.
 export function field(W, x, z) {
+  if (W._roadD && W._roadD(x, z) < ROAD_W / 2 + 5) return 0;
   for (const T of W.settlements) {
     const d = Math.max(Math.abs(x - T.x), Math.abs(z - T.z));
     if (d < T.r + 14 || d > T.r + (T.farmland || 200)) continue;
@@ -65,13 +142,13 @@ export function field(W, x, z) {
 export const inSettlement = (W, x, z, pad = 0) => [...W.settlements, ...(W.sites || [])].some(T => Math.max(Math.abs(x - T.x), Math.abs(z - T.z)) < T.r + pad);
 
 export function buildTerrain(scene, H, W) {
-  const S = W.size, N = 340, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2); g.translate(W.island.x, 0, W.island.z);
+  const S = W.size, N = 440, g = new THREE.PlaneGeometry(S, S, N, N); g.rotateX(-Math.PI / 2); g.translate(W.island.x, 0, W.island.z);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, H(pos.getX(i), pos.getZ(i)));
   g.computeVertexNormals();
   const nor = g.attributes.normal, col = new Float32Array(pos.count * 3), c = new THREE.Color();
   const C = h => new THREE.Color(h);
-  const sand = C(0xd9cb9c), g1 = C(0x83a44c), g2 = C(0x5e8a3a), dry = C(0xa9a65e), rock = C(0x8d877a), town = C(0x93ad5c);
+  const track = C(0xb5a27c), sand = C(0xd9cb9c), g1 = C(0x83a44c), g2 = C(0x5e8a3a), dry = C(0xa9a65e), rock = C(0x8d877a), town = C(0x93ad5c);
   const fields = [null, C(0xcfb560), C(0x98b04e), C(0x8f7149), C(0xb7b45c)];
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), ny = nor.getY(i);
@@ -81,6 +158,7 @@ export function buildTerrain(scene, H, W) {
       const f = field(W, x, z); if (f && ny > .93) c.copy(fields[f]).lerp(g2, fbm(x * .1, z * .1) * .25);
       if (inSettlement(W, x, z, 2)) c.copy(town);
       c.lerp(rock, Math.max(sm(.85, .65, ny), sm(70, 110, y)));
+      const rdist = W._roadD ? W._roadD(x, z) : 99; if (rdist < 9) c.lerp(track, 1 - sm(4, 9, rdist));
     }
     col.set([c.r, c.g, c.b], i * 3);
   }
@@ -99,25 +177,48 @@ export function path(a, b, wob = 30, step = 5) {
   for (let i = 0; i <= n; i++) { const t = i / n, o = Math.sin(t * Math.PI * 2 * f) * Math.sin(t * Math.PI) * wob; pts.push([a[0] + dx * t + px * o, a[1] + dz * t + pz * o]); }
   return pts;
 }
-const roadMat = new THREE.MeshLambertMaterial({ color: 0xb8aa8a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-export function buildRoad(scene, H, pts, w = 7) {
-  const P = [];
-  const side = i => { const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)]; let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    const [x, z] = pts[i]; return [[x - dz * w / 2, z + dx * w / 2], [x + dz * w / 2, z - dx * w / 2]]; };
-  const v = ([x, z]) => [x, Math.max(H(x, z), .2) + .25, z];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [l0, r0] = side(i), [l1, r1] = side(i + 1);
-    P.push(...v(l0), ...v(r0), ...v(l1), ...v(r0), ...v(r1), ...v(l1));
+// Roads: a paved stone way with raised kerbs, laid on the graded bed from makeHeight.
+const roadTex = TX.paving.clone(); roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping; roadTex.needsUpdate = true;
+const roadMat = new THREE.MeshLambertMaterial({ map: roadTex, color: 0xe2d6bc, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const kerbMat = new THREE.MeshLambertMaterial({ color: 0x9c9384 });
+export function buildRoad(scene, pts) {
+  const hw = ROAD_W / 2, P = [], UV = [], K = [], rows = [];
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)];
+    let dx = b[0] - a[0], dz = b[1] - a[1]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    if (i) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    rows.push({ x: pts[i][0], z: pts[i][1], y: pts.prof[i] + .1, nx: -dz, nz: dx, s });
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, roadMat); m.receiveShadow = true; scene.add(m);
+  const at = (r, o, dy = 0) => [r.x + r.nx * o, r.y + dy, r.z + r.nz * o];
+  const quad = (arr, a, b, c, d) => arr.push(...a, ...b, ...c, ...b, ...d, ...c);
+  for (let i = 0; i < rows.length - 1; i++) {
+    const r0 = rows[i], r1 = rows[i + 1];
+    quad(P, at(r0, -hw), at(r0, hw), at(r1, -hw), at(r1, hw));
+    const v0 = r0.s / 5, v1 = r1.s / 5; UV.push(0, v0, 1.4, v0, 0, v1, 1.4, v0, 1.4, v1, 0, v1);
+    for (const sd of [-1, 1]) {
+      const i0 = sd * hw, o0 = sd * (hw + .55);
+      quad(K, at(r0, i0, .2), at(r0, o0, .2), at(r1, i0, .2), at(r1, o0, .2));      // kerb top
+      quad(K, at(r0, o0, .2), at(r0, o0, -1.6), at(r1, o0, .2), at(r1, o0, -1.6));  // outer face, skirting into the ground
+      quad(K, at(r0, i0, 0), at(r0, i0, .2), at(r1, i0, 0), at(r1, i0, .2));        // inner face
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.computeVertexNormals();
+  for (let i = 0; i < g.attributes.normal.count; i++) if (g.attributes.normal.getY(i) < 0) g.attributes.normal.setXYZ(i, -g.attributes.normal.getX(i), -g.attributes.normal.getY(i), -g.attributes.normal.getZ(i));
+  const k = new THREE.BufferGeometry(); k.setAttribute('position', new THREE.Float32BufferAttribute(K, 3)); k.computeVertexNormals();
+  const road = new THREE.Mesh(g, roadMat), kerb = new THREE.Mesh(k, new THREE.MeshLambertMaterial({ color: 0x9c9384, side: THREE.DoubleSide }));
+  road.receiveShadow = kerb.receiveShadow = true; kerb.castShadow = true; scene.add(road, kerb);
+  // milestones every 120 m
+  for (let i = 1; i < rows.length - 1; i++) if (Math.floor(rows[i].s / 120) !== Math.floor(rows[i - 1].s / 120)) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(.28, .32, 1.5, 8).translate(0, .75, 0), kerbMat); m.position.set(...at(rows[i], hw + 1.6, -.1)); m.castShadow = true; scene.add(m);
+  }
 }
 
 // Countryside trees: forests on hills, scattered cypress and pines, cypress rows along roads.
 export function scatterTrees(H, W, trees, roads) {
   for (let i = 0; i < 9000; i++) {
     const x = W.island.x + (rnd() - .5) * W.size * .95, z = W.island.z + (rnd() - .5) * W.size * .95, h = H(x, z);
-    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || field(W, x, z) || slope(H, x, z) > .8) continue;
+    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || field(W, x, z) || slope(H, x, z) > .8 || W._roadD(x, z) < 9) continue;
     const forest = fbm(x * .008 + 7, z * .008) > .55;
     if (!forest && rnd() > .12) continue;
     trees.push({ x, z, y: h, type: forest ? (rnd() < .6 ? 'pine' : 'oak') : (rnd() < .5 ? 'cypress' : 'olive'), s: .8 + rnd() * .6 });
@@ -126,7 +227,7 @@ export function scatterTrees(H, W, trees, roads) {
     const [x, z] = pts[i], [x2, z2] = pts[i + 1], l = Math.hypot(x2 - x, z2 - z) || 1;
     for (const s of [-1, 1]) {
       if (rnd() < .45) continue;
-      const tx = x + (-(z2 - z) / l) * 7 * s, tz = z + ((x2 - x) / l) * 7 * s;
+      const tx = x + (-(z2 - z) / l) * 8 * s, tz = z + ((x2 - x) / l) * 8 * s;
       if (!inSettlement(W, tx, tz, 8) && H(tx, tz) > 1.5) trees.push({ x: tx, z: tz, y: H(tx, tz), type: 'cypress', s: .9 + rnd() * .4 });
     }
   }

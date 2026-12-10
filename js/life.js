@@ -61,10 +61,10 @@ export function createLife(scene, W, H, ground, markers, roads) {
   const I = W.island;
   for (let k = 0; k < 9; k++) {
     const s = makeShip(rnd() < .6 ? 'merchant' : 'galley'); scene.add(s);
-    movers.push({ g: s, orbit: I.r + 90 + rnd() * 220, a: rnd() * 6.28, w: (rnd() < .5 ? 1 : -1) * (.004 + rnd() * .004), ph: rnd() * 6 });
+    movers.push({ g: s, orbit: I.r + 260 + rnd() * 180, a: rnd() * 6.28, w: (rnd() < .5 ? 1 : -1) * (.004 + rnd() * .004), ph: rnd() * 6 });
   }
   const beacon = markers.find(m => m.kind === 'beacon'); let light = null;
-  if (beacon) { light = new THREE.PointLight(0xffa040, 40, 120, 1.6); light.position.set(beacon.x, beacon.y + 1, beacon.z); scene.add(light); }
+  if (beacon) { light = new THREE.PointLight(0xffa040, 140, 340, 1.3); light.position.set(beacon.x, beacon.y + 1, beacon.z); scene.add(light); }
 
   function step(a, tx, tz, dt) { const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz), v = Math.min(d, a.sp * dt); if (d > .01) { a.x += dx / d * v; a.z += dz / d * v; a.ry = Math.atan2(dx, dz); } return d < .2; }
 
@@ -133,7 +133,7 @@ export function createLife(scene, W, H, ground, markers, roads) {
       m.g.position.set(x, Math.sin(time + m.ph) * .25, z); m.g.rotation.y = Math.atan2(-Math.sin(m.a) * Math.sign(m.w), Math.cos(m.a) * Math.sign(m.w)) - Math.PI / 2;
       m.g.rotation.z = Math.sin(time * .7 + m.ph) * .04;
     }
-    if (light) light.intensity = 35 + Math.sin(time * 9) * 6 + Math.sin(time * 23) * 4;
+    if (light) light.intensity = 130 + Math.sin(time * 9) * 18 + Math.sin(time * 23) * 10;
   };
 }
 

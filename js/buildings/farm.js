@@ -31,12 +31,11 @@ export function armyCamp(p, L, S) {
   }
   box(g, M.plaster, 0, 0, 16, 12, 5); roof(g, M.roofA, 0, 0, 16, 12, 5, 2);                     // principia
   for (const s of [-1, 1]) { mk(g, G.col, M.wood, s * 4, 0, 8, .12, 6, .12); mk(g, G.sph, M.gold, s * 4, 6.2, 8, .45, .35, .45); box(g, M.red, s * 4 + .5, 8, 1, .05, 1.3, 4.4); }
-  for (let i = 0; i < 6; i++) marker(g, r + 30 + (i % 2) * 26, -50 + ((i / 2) | 0) * 40, { kind: 'cohort', rows: 6, cols: 8, drill: true });
 }
 
 // The Labyrinth of the Minotaur: a walled maze generated from a seed, with the beast's hall at its heart.
 export function labyrinth(p, L, S) {
-  const g = bld(p, 'Labyrinth of the Minotaur', 'A maze of high stone walls. At its heart waits the bull-headed Minotaur. Few who enter come out.', 0, 0);
+  const g = bld(p, 'Labyrinth of the Minotaur', 'A maze of high stone walls. At its heart waits the bull-headed Minotaur. Few who enter come out.', 0, 0, S.ry || 0);
   const n = S.cells || 23, c = 4, half = n * c / 2, wallH = 4.5, mat = M.mazeStone;
   // recursive-backtracker maze
   const seen = Array.from({ length: n }, () => Array(n).fill(false)), right = Array.from({ length: n }, () => Array(n).fill(true)), down = Array.from({ length: n }, () => Array(n).fill(true));
@@ -73,15 +72,15 @@ export function labyrinth(p, L, S) {
 
 // Crops on the farm-field cells round each settlement: wheat tufts, vine rows, olive groves, haystacks.
 export function crops(scene, H, W, trees) {
-  const wheat = [], vines = [], hay = [];
+  const wheat = [], vines = [], hay = [], clear = (x, z) => !W._roadD || W._roadD(x, z) > 8;
   for (const T of W.settlements) {
     const range = T.r + (T.farmland || 200), nx = Math.ceil(range / 38) + 1, nz = Math.ceil(range / 52) + 1;
     for (let cx = -nx; cx < nx; cx++) for (let cz = -nz; cz < nz; cz++) {
       const x0 = T.x + cx * 38, z0 = T.z + cz * 52, mx = x0 + 19, mz = z0 + 26, f = field(W, mx, mz);
       if (!f || H(mx, mz) < 2.5 || slope(H, mx, mz) > .35 || inSettlement(W, mx, mz, 10)) continue;
-      if (f === 1) { for (let x = x0 + 3; x < x0 + 36; x += 1.5) for (let z = z0 + 3; z < z0 + 50; z += 1.5) wheat.push([x + rnd() * .8, z + rnd() * .8]); if (rnd() < .5) hay.push([mx + (rnd() - .5) * 20, mz + (rnd() - .5) * 30]); }
-      else if (f === 2) { for (let x = x0 + 3; x < x0 + 36; x += 2.6) for (let z = z0 + 3; z < z0 + 50; z += 1.7) vines.push([x, z]); }
-      else if (f === 4) { for (let x = x0 + 5; x < x0 + 35; x += 7.5) for (let z = z0 + 5; z < z0 + 49; z += 7.5) trees.push({ x: x + rnd(), z: z + rnd(), y: H(x, z), type: 'olive', s: .7 + rnd() * .3 }); }
+      if (f === 1) { for (let x = x0 + 3; x < x0 + 36; x += 1.5) for (let z = z0 + 3; z < z0 + 50; z += 1.5) { const wx = x + rnd() * .8, wz = z + rnd() * .8; if (clear(wx, wz)) wheat.push([wx, wz]); } if (rnd() < .5) { const hx = mx + (rnd() - .5) * 20, hz = mz + (rnd() - .5) * 30; if (clear(hx, hz)) hay.push([hx, hz]); } }
+      else if (f === 2) { for (let x = x0 + 3; x < x0 + 36; x += 2.6) for (let z = z0 + 3; z < z0 + 50; z += 1.7) if (clear(x, z)) vines.push([x, z]); }
+      else if (f === 4) { for (let x = x0 + 5; x < x0 + 35; x += 7.5) for (let z = z0 + 5; z < z0 + 49; z += 7.5) if (clear(x, z)) trees.push({ x: x + rnd(), z: z + rnd(), y: H(x, z), type: 'olive', s: .7 + rnd() * .3 }); }
     }
   }
   const o = new THREE.Object3D(), c = new THREE.Color();

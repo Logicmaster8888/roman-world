@@ -1,5 +1,5 @@
 // civic.js: theatre, amphitheatre, barracks, fountains, honorific columns, wells and street props.
-import { THREE, M, rnd, pick, box, cyl, roof, column, colonnade, steps, bld, lot, tree, mk, G } from '../kit.js';
+import { THREE, M, rnd, pick, box, cyl, roof, column, colonnade, steps, bld, lot, tree, mk, G, marker } from '../kit.js';
 
 // Place n boxes around an arc (centre cx,cz, radius r, from angle a0 to a1). Used for seating tiers.
 function arc(g, mat, cx, cz, r, a0, a1, w, d, h, y = 0) {
@@ -43,7 +43,8 @@ export function amphitheater(p, L) {
     const wall = mk(g, G.box, M.plaster2, (x0 + x1) / 2, 0, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) + .2, H, 1.4); wall.rotation.y = rot;
     for (const y of [1, 6, 11]) { const a = mk(g, G.box, M.dark, xm, y, zm, Math.hypot(x1 - x0, z1 - z0) * .55, 3.4, .3); a.rotation.y = rot; }
   }
-  mk(g, G.disc, M.red, 0, H, 0, 1, .2, 1).visible = false;
+  for (const s of [-1, 1]) { box(g, M.dark, s * (A * ar + .2), 0, .4, 4, 3.4); }                     // gates for the fighters
+  marker(g, 0, 0, { kind: 'arena', a: A * ar, b: B * ar, A, B, ar }, .3);
 }
 
 export function barracks(p, L) {

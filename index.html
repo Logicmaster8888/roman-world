@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Atlantis</title>
-<meta name="claude:search" content="A 3D Greek and Roman island city, Atlantis, in the browser. Fly a strategy camera or walk the streets of a terraced seaside city with an acropolis, theatre, agora, bazaar, harbour, lighthouse, aqueduct, farms, a legion camp and the Labyrinth of the Minotaur. People, carts, soldiers and ships move through the world. Ancient city builder sandbox made with Three.js.">
+<meta name="claude:search" content="A 3D Greek and Roman island city, Atlantis, in the browser. Fly a strategy camera or walk the streets of a terraced seaside city with the Parthenon, Erechtheion, Stoa of Attalos, a great library, Trajan's Market, the Temple of Bacchus, a harbour with a giant lighthouse, the Theatre of Epidaurus, Hadrian's Villa, the Arch of Constantine and the Labyrinth of the Minotaur. Train Roman legionaries and Greek hoplites, watch gladiators, fishermen, smiths, loggers and hunters at work. Ancient city builder sandbox made with Three.js.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -23,7 +23,7 @@ h1,h2,.town b,.lbl{font-family:Cinzel,serif;font-weight:700}
 #atlas{top:14px;left:14px;width:230px;max-height:calc(100vh - 200px);overflow:auto}
 #atlas h1{margin:0 0 2px;font-size:22px;line-height:1.1;color:var(--terra)}
 #atlas p{margin:0 0 10px;font-size:14px;opacity:.8}
-.town{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;margin-top:6px;padding:8px 12px;border:0;border-radius:10px;background:rgba(180,83,46,.1);color:inherit;font:inherit;cursor:pointer;text-align:left}
+.town{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;margin-top:6px;padding:8px 12px;border:0;border-radius:10px;background:rgba(180,83,46,.1);color:inherit;font:inherit;cursor:pointer;text-align:left;gap:10px}
 .town:hover{background:rgba(180,83,46,.2)}.town span{font-size:13px;opacity:.7;text-transform:capitalize}
 .town:focus-visible{outline:2px solid var(--terra);outline-offset:2px}
 #info{bottom:14px;left:14px;width:min(340px,calc(100% - 28px))}
@@ -39,12 +39,40 @@ body[data-mode=walk] #help b:nth-child(-n+8),body[data-mode=walk] #help span:nth
 #loading{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:linear-gradient(#4f95d6,#d4e6ef 70%,#83a44c 70%)}
 #loading div{background:var(--panel);border-radius:16px;padding:22px 30px;text-align:center}
 #loading h1{margin:0 0 6px;font-size:clamp(30px,6vw,44px);color:var(--terra)}
-@media(max-width:700px){#help{display:none}#atlas{width:auto;right:14px;display:flex;gap:8px;align-items:center;padding:8px 10px;overflow-x:auto}#atlas h1,#atlas p{display:none}#towns{display:flex;gap:8px}.town,.walkbtn{margin:0;flex:none;width:auto}}
+.walkbtn.alt{background:#3a2f28}.acts{display:flex;gap:6px;margin:6px 0 10px}.acts .walkbtn{margin:0;flex:1;padding:0 6px;font-size:14px}
+#army{top:14px;right:14px;width:360px;max-height:calc(100vh - 200px);overflow:auto;padding:12px 14px}
+#army[hidden]{display:none}
+.ahead{display:flex;justify-content:space-between;align-items:center}.ahead h2{margin:0;font-size:20px;color:var(--terra)}
+.x{width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:inherit;font-size:28px;line-height:1;cursor:pointer}
+.tabs{display:flex;gap:6px;margin:6px 0 10px}
+.tabs button{flex:1;min-height:44px;border:0;border-radius:10px;background:rgba(180,83,46,.1);color:inherit;font:700 15px Cinzel,serif;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--terra);color:#fff6e6}
+.blurb{font-size:14px;margin:0 0 8px;opacity:.85}
+.life{font-size:14px;margin-bottom:6px}.life summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
+.life dl{margin:4px 0 0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px}.life dt{font-weight:700}.life dd{margin:0}
+.unit{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:8px 10px;margin-top:6px;border-radius:10px;background:rgba(255,255,255,.6)}
+.unit b{font-family:Cinzel,serif}.role{font-size:13px;opacity:.75}
+.unit details{grid-column:1/-1;font-size:14px}.unit summary{cursor:pointer;font-size:13px;opacity:.8;min-height:28px;display:flex;align-items:center}.unit details p{margin:2px 0 4px}
+.train{min-height:44px;min-width:76px;border:0;border-radius:10px;background:var(--terra);color:#fff6e6;font:700 15px "Alegreya Sans",sans-serif;cursor:pointer}
+.train:disabled,.mini:disabled{opacity:.45;cursor:default}
+#army h3{font:700 15px Cinzel,serif;margin:14px 0 4px}
+.q{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;font-size:14px;margin-top:6px}
+.bar{grid-column:1/-1;height:6px;border-radius:3px;background:rgba(42,33,27,.12);overflow:hidden}.bar i{display:block;width:0;height:100%;background:var(--gold)}
+.field{display:flex;align-items:center;gap:6px;font-size:14px;margin-top:6px}.field span{flex:1}
+.mini{min-height:44px;padding:0 12px;border:0;border-radius:10px;background:rgba(180,83,46,.12);color:inherit;font:inherit;cursor:pointer}
+.tabs button:focus-visible,.train:focus-visible,.mini:focus-visible,.x:focus-visible{outline:2px solid var(--terra);outline-offset:2px}
+@media(max-width:700px){#army{top:auto;bottom:0;left:0;right:0;width:auto;max-height:58vh;border-radius:14px 14px 0 0}body.army #info{display:none}
+#help{display:none}#atlas{width:auto;right:14px;display:flex;gap:8px;align-items:center;padding:8px 10px;overflow-x:auto}#atlas h1,#atlas p{display:none}#towns{display:flex;gap:8px}.acts{margin:0;flex:none}.town,.walkbtn{margin:0;flex:none;width:auto}}
 </style>
 </head>
 <body>
 <div id="loading"><div><h1>Atlantis</h1><span id="load">Loading…</span></div></div>
-<div id="atlas" class="panel"><h1>Atlantis</h1><p>Places on the island</p><div id="towns"></div><button id="walk" class="walkbtn">Walk the streets</button></div>
+<div id="atlas" class="panel"><h1>Atlantis</h1><div class="acts"><button id="walk" class="walkbtn">Walk the streets</button><button id="trainbtn" class="walkbtn alt">Train units</button></div><p>Places on the island</p><div id="towns"></div></div>
+<section id="army" class="panel" hidden aria-label="Train units">
+  <div class="ahead"><h2>Train units</h2><button class="x" aria-label="Close the training panel">×</button></div>
+  <div class="tabs" role="tablist"><button data-f="rome" role="tab">Rome</button><button data-f="greece" role="tab">Greece</button></div>
+  <div class="abody"></div>
+</section>
 <div id="info" class="panel"><p class="hint">Click any building to see what it is.</p></div>
 <div id="help" class="panel">
   <b>Drag</b><span>Move the map</span>
