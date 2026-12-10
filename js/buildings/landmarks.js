@@ -574,7 +574,7 @@ export function hadrianVilla(p, L, S) {
   for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { doric(pa, -7.5 + i * 3, s * 8, 0, 4, .25); doric(pa, s * 8, -7.5 + i * 3, 0, 4, .25); }
   box(pa, M.garden, 0, 0, 14, 14, .15); fountain(pa, 0, 0, .6);
   for (const [i, nm] of [[-1, 'Greek Library'], [1, 'Latin Library']]) {
-    const lb = bld(g, nm, 'One of the villa\'s twin libraries, a tower of book rooms with a lookout on top.', -R * .1 + i * 9, -R * .72);
+    const lb = bld(g, nm, 'One of the villa\'s twin libraries, a tower of book rooms with a lookout on top.', -R * .1 + i * 9, -R * .79);
     box(lb, M.plaster2, 0, 0, 8, 8, 12); roof(lb, M.roofB, 0, 0, 8, 8, 12, 2.4);
     for (const y of [2, 6.5]) box(lb, M.dark, 0, 4.02, 1.4, .1, 2.2, y);
   }

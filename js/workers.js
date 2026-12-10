@@ -12,7 +12,7 @@
 import { rnd, pick } from './kit.js';
 import { Figures, drawMan, drawHorse, mkFig } from './army.js';
 import { LOOKS, UNITS } from './units.js';
-import { field, farms, slope, inSettlement, route } from './terrain.js';
+import { field, wholeField, farms, slope, inSettlement, route } from './terrain.js';
 import { makeShip } from './buildings/harbor.js';
 
 const WOOD = 0x6e4e30, IRON = 0x55575c, HIDE = 0x8a5a32;
@@ -320,7 +320,7 @@ export function createWork(scene, W, ground, markers, H = ground) {
   for (const T of farms(W)) {
     const range = T.r + (T.farmland || 200), nx = Math.ceil(range / 38) + 1, nz = Math.ceil(range / 52) + 1;
     for (let cx = -nx; cx < nx; cx++) for (let cz = -nz; cz < nz; cz++) {
-      const x0 = T.x + cx * 38, z0 = T.z + cz * 52, mx = x0 + 19, mz = z0 + 26, f = field(W, mx, mz);
+      const x0 = T.x + cx * 38, z0 = T.z + cz * 52, mx = x0 + 19, mz = z0 + 26, f = wholeField(W, T, cx, cz);       // crews only work whole fields
       if (!f || H(mx, mz) < 2.5 || slope(H, mx, mz) > .35 || inSettlement(W, mx, mz, 10) || rnd() > .2 || crews.length > 46) continue;
       const n = f === 3 ? 1 : f === 1 ? 4 : 3, men = Array.from({ length: n }, () => mkFig(LK.farmer));
       crews.push({ f, x0: x0 + 4, z0: z0 + 4, w: 30, d: 44, men, s: rnd() * 44, lane: rnd() * 30, dir: 1, t: rnd() * 10, ox: f === 3 ? pick([0x8a6a48, 0xa08060, 0x6a5038]) : 0 });

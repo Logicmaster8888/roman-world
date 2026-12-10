@@ -128,18 +128,23 @@ export function marker(p, x, z, data, y = 0, ry = 0) {
 export function bake(root, trees, picks, markers = []) {
   root.updateMatrixWorld(true);
   for (const g of PICKS) if (!g.userData.box) { g.userData.box = new THREE.Box3().setFromObject(g); picks.push(g.userData); }
-  const buckets = new Map(), v = new THREE.Vector3();
+  const buckets = new Map(), v = new THREE.Vector3(), bb = new THREE.Box3(), mine = [], solid = new Map(), SG = 16;
   root.traverse(o => {
-    if (o.userData.tree) { o.getWorldPosition(v); trees.push({ x: v.x, z: v.z, y: v.y, ...o.userData.tree }); return; }
+    if (o.userData.tree) { o.getWorldPosition(v); mine.push({ x: v.x, z: v.z, y: v.y, ...o.userData.tree }); return; }
     if (o.userData.marker) { o.getWorldPosition(v); const q = new THREE.Quaternion(); o.getWorldQuaternion(q);
       markers.push({ x: v.x, y: v.y, z: v.z, ry: new THREE.Euler().setFromQuaternion(q, 'YXZ').y, ...o.userData.marker }); return; }
     if (!o.isMesh) return;
+    bb.setFromObject(o);                                   // remember the solid pieces (walls, piers, stacks) so no tree grows inside one
+    const sh = bb.max.y - bb.min.y, sa = (bb.max.x - bb.min.x) * (bb.max.z - bb.min.z);
+    if (sh > 1.2 && sa < 600 && sa > .02) { const s = [bb.min.x, bb.max.x, bb.min.z, bb.max.z, bb.min.y, bb.max.y];
+      for (let i = Math.floor(s[0] / SG); i <= Math.floor(s[1] / SG); i++) for (let j = Math.floor(s[2] / SG); j <= Math.floor(s[3] / SG); j++) { const k = i + ',' + j; if (!solid.has(k)) solid.set(k, []); solid.get(k).push(s); } }
     const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     g.applyMatrix4(o.matrixWorld);
     if (!buckets.has(o.material)) buckets.set(o.material, []);
     buckets.get(o.material).push(g);
   });
+  for (const t of mine) if (!(solid.get(Math.floor(t.x / SG) + ',' + Math.floor(t.z / SG)) || []).some(s => t.x > s[0] + .15 && t.x < s[1] - .15 && t.z > s[2] + .15 && t.z < s[3] - .15 && s[4] < t.y + 1 && s[5] > t.y + 1.5)) trees.push(t);
   const out = new THREE.Group();
   for (const [mat, list] of buckets) {
     let n = 0; for (const g of list) n += g.attributes.position.count;

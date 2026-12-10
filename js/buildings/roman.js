@@ -53,7 +53,7 @@ export function domus(p, L) {
 
 export function insula(p, L) {
   const { g, w, d } = lot(p, 'Insula', 'Multi-storey insula apartment block for working families. Shops on the ground floor, rented flats above; the higher the floor, the cheaper the rent. Wooden balconies hang over the street and washing dries between the windows.', L);
-  const W = w - 1.2, D = d - 1.2, h = 7.5 + rnd() * 2.5, rm = pick(ROOFS), wall = rnd() < .7 ? M.plaster : M.ochreWall;
+  const W = w - 1.2, D = d - 3.2, h = 7.5 + rnd() * 2.5, rm = pick(ROOFS), wall = rnd() < .7 ? M.plaster : M.ochreWall;   // balconies hang into the lot's margin, not the neighbour's
   if (D > 15 && rnd() < .6) { courtRing(g, W, D, 6, h, rm); box(g, M.dirt, 0, 0, W - 12, D - 12, .12); }
   else { box(g, wall, 0, 0, W, D, h); roof(g, rm, 0, 0, W, D, h, 1.8); }
   box(g, M.plaster2, 0, 0, W + .2, D + .2, .2, 3.2);                                   // string course over the shops

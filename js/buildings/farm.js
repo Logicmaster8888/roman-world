@@ -2,7 +2,7 @@
 import { THREE, M, rnd, pick, ROOFS, box, cyl, roof, column, colonnade, steps, bld, lot, tree, mk, G, marker } from '../kit.js';
 import { courtRing } from './roman.js';
 import { statue } from './greek.js';
-import { field, farms, slope, inSettlement } from '../terrain.js';
+import { field, fieldAt, farms, slope, inSettlement } from '../terrain.js';
 import * as DT from './details.js';
 
 export function villa(p, L, S) {
@@ -91,15 +91,17 @@ export function labyrinth(p, L, S) {
 
 // Crops on the farm-field cells round each settlement: wheat tufts, vine rows, olive groves, haystacks.
 export function crops(scene, H, W, trees) {
-  const wheat = [], vines = [], hay = [], clear = (x, z) => !W._roadD || W._roadD(x, z) > 8;
+  const wheat = [], vines = [], hay = [];
   for (const T of farms(W)) {
     const range = T.r + (T.farmland || 200), nx = Math.ceil(range / 38) + 1, nz = Math.ceil(range / 52) + 1;
     for (let cx = -nx; cx < nx; cx++) for (let cz = -nz; cz < nz; cz++) {
-      const x0 = T.x + cx * 38, z0 = T.z + cz * 52, mx = x0 + 19, mz = z0 + 26, f = field(W, mx, mz);
+      const x0 = T.x + cx * 38, z0 = T.z + cz * 52, mx = x0 + 19, mz = z0 + 26, q = fieldAt(W, mx, mz), f = q && q.T === T ? q.f : 0;
       if (!f || H(mx, mz) < 2.5 || slope(H, mx, mz) > .35 || inSettlement(W, mx, mz, 10)) continue;
+      // every plant must stand in this farm's own cell: not on a road, a site, the aqueduct or a neighbour's field
+      const clear = (x, z) => { const p = fieldAt(W, x, z); return p && p.T === T && p.cx === cx && p.cz === cz && W._roadD(x, z) > 8 && H(x, z) > 2; };
       if (f === 1) { for (let x = x0 + 3; x < x0 + 36; x += 1.5) for (let z = z0 + 3; z < z0 + 50; z += 1.5) { const wx = x + rnd() * .8, wz = z + rnd() * .8; if (clear(wx, wz)) wheat.push([wx, wz]); } if (rnd() < .5) { const hx = mx + (rnd() - .5) * 20, hz = mz + (rnd() - .5) * 30; if (clear(hx, hz)) hay.push([hx, hz]); } }
       else if (f === 2) { for (let x = x0 + 3; x < x0 + 36; x += 2.6) for (let z = z0 + 3; z < z0 + 50; z += 1.7) if (clear(x, z)) vines.push([x, z]); }
-      else if (f === 4) { for (let x = x0 + 5; x < x0 + 35; x += 7.5) for (let z = z0 + 5; z < z0 + 49; z += 7.5) if (clear(x, z)) trees.push({ x: x + rnd(), z: z + rnd(), y: H(x, z), type: 'olive', s: .7 + rnd() * .3 }); }
+      else if (f === 4) { for (let x = x0 + 5; x < x0 + 35; x += 7.5) for (let z = z0 + 5; z < z0 + 49; z += 7.5) if (clear(x, z)) trees.push({ x: x + rnd() * .5, z: z + rnd() * .5, y: H(x, z), type: 'olive', s: .7 + rnd() * .3 }); }
     }
   }
   const o = new THREE.Object3D(), c = new THREE.Color();
@@ -115,4 +117,5 @@ export function crops(scene, H, W, trees) {
   if (vm) vm.castShadow = true;
   const hm = put(hay, new THREE.ConeGeometry(1.6, 2.8, 8).translate(0, 1.4, 0), M.hay);
   if (hm) hm.castShadow = true;
+  return { wheat, vines, hay };
 }

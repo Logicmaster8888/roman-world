@@ -64,6 +64,9 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 - **Sites on a road or on rough ground:** `road: 'Road name'` snaps a site onto that road and turns it to follow it. `flat: false` leaves the ground as it is; the builder can read heights from `S._H`.
 - **A new settlement or tier:** add an entry to `WORLD.settlements`, or a layout function to `TIERS` in `towns.js`.
 
+### Checking the map
+`node tools/audit.mjs` builds the whole world in Node (after `npm i three@0.160.0`) and lists anything that overlaps where it shouldn't: buildings clipping each other, roads through buildings, crops or trees inside walls, two farms' fields on the same ground, roads crossing without a junction, sites on the same ground. Run it after every change to the map; it should report zero everywhere. Fields belong to exactly one farm, keep off every site and the aqueduct, and trees never grow inside a wall.
+
 ### Planned
 A Greek island with the Greek buildings moved there (Atlantis becomes fully Roman), with a Roman and a Greek version of every feature. Craft villages and philosophers. Families in every house, each with a purse in gold, silver and copper coins; wages, food and market prices driven by supply and demand; the mine and the arena for those in debt; betting at the arena; a toggle to show each person's and each household's gold. Then the remaining wonders, walk-mode collisions, and battles between trained units.
 

@@ -104,7 +104,7 @@ export function ludus(p, L, S) {
   }
   // west wing: the gate, the lanista's rooms and the mess hall
   const ww = bld(g, 'Lanista\'s house', 'The owner\'s rooms, the mess hall and the strong room. Gladiators were property: slaves, prisoners of war and some free men who signed away their rights for the pay and the fame.', -R + 4.5, 0);
-  box(ww, M.plaster, 0, 0, 8, 2 * R - 16, 8); roof(ww, M.roofC, 0, 0, 8, 2 * R - 16, 8, 2);
+  box(ww, M.plaster, 0, 0, 8, 2 * R - 26, 8); roof(ww, M.roofC, 0, 0, 8, 2 * R - 26, 8, 2);
   box(ww, M.dark, -4.05, 0, .1, 3, 3.6); for (const s of [-1, 1]) box(ww, M.marble, -4.1, s * 1.9, .3, .5, 4.2); box(ww, M.marble, -4.1, 0, .3, 4.3, .5, 4);
   box(ww, M.dark, 4.05, 0, .1, 3, 3.6);
   // the pali: rows of wooden posts where recruits strike all day
@@ -120,10 +120,10 @@ export function ludus(p, L, S) {
   for (let k = 0; k < 2; k++) { const sh = mk(arm, G.disc, M.straw, .3, 1, 6.6 + k * 1.1, .45, .06, .45); sh.rotation.z = Math.PI / 2; }
   work(arm, 1.4, -6.8, .12, 'sell', Math.PI / 2, { look: 'doctore' });
   // shrine of Nemesis, the infirmary and the clifftop railing
-  const sh = bld(g, 'Shrine of Nemesis', 'Nemesis, the goddess of fate and retribution, was the patron of gladiators. Fighters left offerings here before the games.', R - 6, -R + 12);
+  const sh = bld(g, 'Shrine of Nemesis', 'Nemesis, the goddess of fate and retribution, was the patron of gladiators. Fighters left offerings here before the games.', R - 6, -R + 14.5);
   box(sh, M.marble, 0, 0, 3, 2.4, .5); for (const sx of [-1, 1]) column(sh, sx * 1.1, .8, .5, 2.6, .16);
   box(sh, M.marble, 0, -.2, 3, 2, .3, 3.1); roof(sh, M.roofA, 0, -.2, 3, 2, 3.4, .6, true, .15); box(sh, M.marble, 0, 2, .8, .6, .9);
-  const inf = bld(g, 'Infirmary', 'Gladiators were valuable, so the schools paid for good doctors. Galen, the most famous physician of the Roman world, began his career treating the gladiators of Pergamon.', R - 7, R - 13);
+  const inf = bld(g, 'Infirmary', 'Gladiators were valuable, so the schools paid for good doctors. Galen, the most famous physician of the Roman world, began his career treating the gladiators of Pergamon.', R - 7, R - 15.5);
   box(inf, M.plaster, 0, 0, 7, 5, 4); roof(inf, M.roofA, 0, 0, 7, 5, 4, 1.4); box(inf, M.dark, -3.55, 0, .1, 1.1, 2.1);
   rail(g, R - .6, -R + 7, R - .6, R - 7, .12);
   for (const s of [-1, 1]) tree(g, R - 3, s * (R - 9), 'cypress', .9);

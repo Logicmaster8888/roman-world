@@ -163,6 +163,7 @@ export function makeHeight(W) {
     } else if (S.flat === false && !S.anchor) S.y = Hf(S.x, S.z);
     S._H = Hf;
   }
+  for (const T of W.settlements) T._H = Hf;                                        // the city walls step their footings down to it
   return Hf;
 }
 export const slope = (H, x, z) => { const e = 2; return Math.hypot(H(x + e, z) - H(x - e, z), H(x, z + e) - H(x, z - e)) / (2 * e); };
@@ -171,19 +172,47 @@ export const slope = (H, x, z) => { const e = 2; return Math.hypot(H(x + e, z) -
 // 1 wheat, 2 vines, 3 fallow, 4 olives. `fields: [..]` on a settlement or site sets its own mix.
 export const farms = W => (W._farms ??= [...W.settlements, ...(W.sites || []).filter(s => s.farmland)]);
 const beachSites = W => (W._beaches ??= (W.sites || []).filter(s => s.type === 'beach'));
-export function field(W, x, z) {
-  if (W._roadD && W._roadD(x, z) < ROAD_W / 2 + 5) return 0;
-  for (const b of beachSites(W)) if (Math.hypot(x - b.x, z - b.z) < b.r) return 0;
+// Ground already taken: every settlement and site (with a margin) and the aqueduct's line. Fields and wild trees keep off it.
+export function occupied(W, x, z) {
+  if (!W._occ) {
+    const B = bounds(W), C = 4, nx = Math.ceil((B.x1 - B.x0) / C) + 2, nz = Math.ceil((B.z1 - B.z0) / C) + 2, A = new Uint8Array(nx * nz);
+    const fill = (x0, z0, x1, z1) => {
+      for (let i = Math.max(0, Math.floor((x0 - B.x0) / C)); i <= Math.min(nx - 1, Math.ceil((x1 - B.x0) / C)); i++)
+        for (let j = Math.max(0, Math.floor((z0 - B.z0) / C)); j <= Math.min(nz - 1, Math.ceil((z1 - B.z0) / C)); j++) A[j * nx + i] = 1;
+    };
+    for (const T of [...W.settlements, ...(W.sites || [])]) { if (!(T.r > 0) || T.type === 'beach') continue; const p = T.r + (T.pad ?? 6); fill(T.x - p, T.z - p, T.x + p, T.z + p); }
+    for (const Q of W.aqueducts || []) {
+      const pts = aqueductPath(Q);
+      for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2); for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; fill(x - 6, z - 6, x + 6, z + 6); } }
+    }
+    W._occ = { A, nx, nz, C, x0: B.x0, z0: B.z0 };
+  }
+  const O = W._occ, i = Math.floor((x - O.x0) / O.C), j = Math.floor((z - O.z0) / O.C);
+  return i >= 0 && j >= 0 && i < O.nx && j < O.nz && O.A[j * O.nx + i] === 1;
+}
+// Which farm field a point is in: { T, cx, cz, f } or null. Each point belongs to at most one farm's field, so fields never overlap.
+export function fieldAt(W, x, z) {
+  if (W._roadD && W._roadD(x, z) < ROAD_W / 2 + 5) return null;
+  for (const b of beachSites(W)) if (Math.hypot(x - b.x, z - b.z) < b.r) return null;
+  if (occupied(W, x, z)) return null;
   for (const T of farms(W)) {
     const d = Math.max(Math.abs(x - T.x), Math.abs(z - T.z));
     if (d < T.r + 14 || d > T.r + (T.farmland || 200)) continue;
     const fx = (x - T.x) / 38, fz = (z - T.z) / 52, cx = Math.floor(fx), cz = Math.floor(fz);
-    if (fx - cx < .06 || fz - cz < .05) return 0;       // hedgerow / track
+    if (fx - cx < .06 || fz - cz < .05) return null;     // hedgerow / track
     const h = hash(cx + T.x * .013, cz - T.z * .017);
-    if (h < .62) { const mix = T.fields || [1, 2, 3, 4]; return mix[((h * 37) | 0) % mix.length]; }
+    if (h < .62) { const mix = T.fields || [1, 2, 3, 4]; return { T, cx, cz, f: mix[((h * 37) | 0) % mix.length] }; }
+    return null;                                         // the first farm whose ring holds the point owns it, field or not
   }
-  return 0;
+  return null;
 }
+export const field = (W, x, z) => fieldAt(W, x, z)?.f || 0;
+// A whole field: its centre and its four inset corners all belong to the same farm cell (nothing cuts into it).
+export function wholeField(W, T, cx, cz) {
+  for (const [u, v] of [[19, 26], [4, 4], [34, 4], [4, 48], [34, 48]]) { const q = fieldAt(W, T.x + cx * 38 + u, T.z + cz * 52 + v); if (!q || q.T !== T || q.cx !== cx || q.cz !== cz) return 0; }
+  return fieldAt(W, T.x + cx * 38 + 19, T.z + cz * 52 + 26).f;
+}
+export const aqueductPath = Q => path(Q.from, Q.to, Q.wob ?? 30, 9, Q.f ?? 1);
 export const inSettlement = (W, x, z, pad = 0) => [...W.settlements, ...(W.sites || [])].some(T => Math.max(Math.abs(x - T.x), Math.abs(z - T.z)) < T.r + pad);
 
 export function buildTerrain(scene, H, W) {
@@ -217,9 +246,8 @@ export function buildTerrain(scene, H, W) {
 }
 
 // A winding path from a to b, sampled every 5 m.
-export function path(a, b, wob = 30, step = 5) {
+export function path(a, b, wob = 30, step = 5, f = .5 + rnd()) {
   const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), n = Math.max(2, Math.ceil(L / step)), px = -dz / L, pz = dx / L, pts = [];
-  const f = .5 + rnd();
   for (let i = 0; i <= n; i++) { const t = i / n, o = Math.sin(t * Math.PI * 2 * f) * Math.sin(t * Math.PI) * wob; pts.push([a[0] + dx * t + px * o, a[1] + dz * t + pz * o]); }
   return pts;
 }
@@ -265,7 +293,7 @@ export function scatterTrees(H, W, trees, roads) {
   const B = bounds(W), n = Math.round(9000 * (B.x1 - B.x0) * (B.z1 - B.z0) / (W.size * W.size));
   for (let i = 0; i < n; i++) {
     const x = B.x0 + 20 + rnd() * (B.x1 - B.x0 - 40), z = B.z0 + 20 + rnd() * (B.z1 - B.z0 - 40), h = H(x, z);
-    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || field(W, x, z) || slope(H, x, z) > .8 || W._roadD(x, z) < 9) continue;
+    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || occupied(W, x, z) || field(W, x, z) || slope(H, x, z) > .8 || W._roadD(x, z) < 9) continue;
     const forest = fbm(x * .008 + 7, z * .008) > .55;
     if (!forest && rnd() > .12) continue;
     trees.push({ x, z, y: h, type: forest ? (rnd() < .6 ? 'pine' : 'oak') : (rnd() < .5 ? 'cypress' : 'olive'), s: .8 + rnd() * .6 });
@@ -275,7 +303,7 @@ export function scatterTrees(H, W, trees, roads) {
     for (const s of [-1, 1]) {
       if (rnd() < .45) continue;
       const tx = x + (-(z2 - z) / l) * 8 * s, tz = z + ((x2 - x) / l) * 8 * s;
-      if (!inSettlement(W, tx, tz, 8) && H(tx, tz) > 1.5) trees.push({ x: tx, z: tz, y: H(tx, tz), type: 'cypress', s: .9 + rnd() * .4 });
+      if (!inSettlement(W, tx, tz, 8) && !occupied(W, tx, tz) && !field(W, tx, tz) && W._roadD(tx, tz) > 6 && H(tx, tz) > 1.5) trees.push({ x: tx, z: tz, y: H(tx, tz), type: 'cypress', s: .9 + rnd() * .4 });
     }
   }
 }

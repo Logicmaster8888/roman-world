@@ -1,12 +1,12 @@
 // aqueduct.js: an arched aqueduct that carries water at a steady fall from a mountain spring to the city.
 import { THREE, M, box, bld, mk, G, roof, cyl } from '../kit.js';
-import { path } from '../terrain.js';
+import { aqueductPath } from '../terrain.js';
 
 // spec: {from:[x,z], to:[x,z], y0, y1, wob}. Built in world coordinates.
 export function aqueduct(H, spec) {
   const root = new THREE.Group();
   const g = bld(root, 'Aqueduct', 'Stone aqueduct. Water falls about one metre in every hundred all the way from the mountain spring.', 0, 0);
-  const pts = path(spec.from, spec.to, spec.wob ?? 30, 9);
+  const pts = aqueductPath(spec);
   let total = 0; const dist = [0];
   for (let i = 1; i < pts.length; i++) { total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); dist.push(total); }
   const yAt = i => spec.y0 + (spec.y1 - spec.y0) * dist[i] / total;
