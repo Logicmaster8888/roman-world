@@ -12,7 +12,11 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 **Roman quarter:** forum, basilica, baths, macellum, Trajan's Market, the Temple of Bacchus, a blacksmith, Roman houses and insulae.
 **Harbour:** a bazaar, warehouses, a shipyard with its market and a ship master, a round naval harbour, and a lighthouse on its own islet.
 **Crete**, across the strait to the south: the Palace of Knossos (central court with bull-leaping, Throne Room, Grand Staircase, West Magazines, frescoes), the harbour town of Amnisos, and the Labyrinth of the Minotaur. Ships sail between Atlantis and Amnisos.
-**Countryside:** the Theatre of Epidaurus, the Theatre of Marcellus, Hadrian's Villa with the Maritime Theater, the Arch of Constantine on the road to the Campus Martius, an amphitheatre with gladiators and beast hunts, a legion camp, an aqueduct, farm villas, a fishing cove, a logging camp, a hunting lodge and a village, all linked by roads.
+**City life:** fancier walls with towers and militia on patrol, laundry, ladders and scaffolds in the streets, a governor's palace, a mint and treasury, a leather worker and an armorer, a blacksmith with arms and armour at every stage of the work, a pay table in the legion camp and a customs house on the quay.
+**Gold:** ore from the mine goes by guarded ox-cart to the mint; the treasury pays the legion and takes harbour dues. Its balance shows in the places panel.
+**Myth and the sea:** a pirate cove, the Isle of Witches (Circe's hall, a witches' village, the Shrine of Hecate), a shipwreck with mermaids, the Rocks of the Sirens, Charybdis, the Ketos, hippocamps, dolphins, and Odysseus's ship sailing round the islands. The Minotaur walks the Labyrinth.
+**Training:** the Spartan agoge, the Campus Martius, the gymnasium and the clifftop gladiator school all have armories and shield racks. A named champion of every unit walks their training ground.
+**Countryside:** the Altar of Zeus on the summit with stairs and an inn, beaches and boardwalks, a horse farm and wild horses, a navy yard and sailors' camp, a wizard's tower, a sawmill and a gold mine, farm work in the fields, the Theatre of Epidaurus, the Theatre of Marcellus, Hadrian's Villa with the Maritime Theater, the Arch of Constantine on the road to the Campus Martius, an amphitheatre with gladiators and beast hunts, a legion camp, an aqueduct, farm villas, a fishing cove, a logging camp, a hunting lodge and a village, all linked by roads.
 
 ## Controls
 - **Map:** drag to move, right-drag or Shift-drag to turn and tilt, wheel to zoom. W A S D move, Q E turn, R F zoom. Click a building to inspect it.
@@ -38,10 +42,18 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 | `js/buildings/training.js` | Training grounds (Campus Martius, gymnasium) and the grand entrance to Atlantis. |
 | `js/buildings/minoan.js` | Bronze Age Crete: the Palace of Knossos and the harbour town of Amnisos. Minoan columns, horns of consecration, frescoes. |
 | `js/buildings/trades.js` | Working sites: fishing cove, blacksmith, logging camp, hunting lodge. |
+| `js/buildings/crafts.js` | Leather works, armorer, sawmill, mine, mint and treasury, governor's palace, monuments. |
+| `js/buildings/coast.js` | Beaches, boardwalks, the gladiator school, navy yard, sailors' camp. |
+| `js/buildings/heights.js` | The summit: Altar of Zeus, mountain stairs and inn, wizard's tower and camp, horse farm. |
+| `js/buildings/streets.js` | Street dressing: laundry, ladders, scaffolds, hay carts, signs. |
+| `js/buildings/details.js` | Small kit shared by many buildings: shields (aspis, scutum), helmets, armour stands, weapon racks, the smith's bench, triumphal ship arches. |
+| `js/buildings/myth.js` | Pirate cove, Isle of Witches, shipwreck, Sirens, Charybdis. |
 | `js/units.js` | Roman and Greek units as data, with how each side's soldiers lived. |
 | `js/army.js` | Training queue, unit spawning and drill, and the instanced figure renderer used by all moving people. |
 | `js/armyui.js` | The training panel. |
 | `js/workers.js` | People at work: fishers, smiths, loggers, sawyers, shipwrights, the ship master, hunters and deer, theatre audiences. |
+| `js/creatures.js` | Animals and sea beings: horses, oxen, the olive-mill donkey, eagles, the Minotaur, mermaids, the Ketos, hippocamps, dolphins, the whirlpool, Odysseus's ship. |
+| `js/economy.js` | The gold convoy from mine to mint, pay and customs queues, and the treasury shown in the HUD. |
 | `js/life.js` | People on the streets and in crowds, drilling and marching soldiers, herds, ox carts, moored and sailing ships, the lighthouse fire. |
 | `js/main.js` | Renderer, sky, light, strategy camera, walk mode, click-to-inspect, labels and HUD. |
 
@@ -53,7 +65,7 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 - **A new settlement or tier:** add an entry to `WORLD.settlements`, or a layout function to `TIERS` in `towns.js`.
 
 ### Planned
-The remaining wonders (Statue of Zeus, Temple of Artemis, Mausoleum, Colossus of Rhodes at the harbour), collisions in walk mode, and battles between trained units.
+A Greek island with the Greek buildings moved there (Atlantis becomes fully Roman), with a Roman and a Greek version of every feature. Craft villages and philosophers. Families in every house, each with a purse in gold, silver and copper coins; wages, food and market prices driven by supply and demand; the mine and the arena for those in debt; betting at the arena; a toggle to show each person's and each household's gold. Then the remaining wonders, walk-mode collisions, and battles between trained units.
 
 ### Porting later (Unity, Godot, Unreal)
 Every building is built from a handful of primitives in `kit.js`, laid out from plain data in `world.js`. A port can reuse `world.js` and the layout logic, and swap the primitives for prefabs or exported glTF models.

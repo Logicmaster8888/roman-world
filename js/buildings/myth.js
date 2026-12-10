@@ -78,7 +78,7 @@ export function shipwreck(p, L, S) {
 // Site frame: local +z looks out of the cove to the open sea, local -z is the land.
 export function pirateCove(p, L, S) {
   const gy = grounder(S), sea = -S.y, at = (x, z) => Math.max(gy(x, z), sea + .3);
-  const g = bld(p, 'Pirate cove', 'A hidden anchorage behind the rocks, the kind Cilician pirates used. In 75 BC pirates seized the young Julius Caesar and held him for 38 days; he joked that he would come back and crucify them, raised his ransom of 50 talents, then did exactly that. By 67 BC the pirates were so bold that Rome gave Pompey extraordinary powers, and he swept them from the Mediterranean in three months.', 0, 0);
+  const g = bld(p, 'Pirate cove', 'A hidden anchorage behind the rocks, the kind Cilician pirates used. In 75 BC pirates seized the young Julius Caesar and held him for 38 days; he joked that he would come back and crucify them, raised his ransom of 50 talents, then did exactly that. By 67 BC the pirates were so bold that Rome gave Pompey extraordinary powers, and he swept them from the Mediterranean in three months.', 0, 0, S.ry || 0);
   let shore = 0; for (let z = -30; z < 40; z += .5) if (gy(0, z) < sea + .2) { shore = z; break; }
   // rock walls on both sides of the cove and sea stacks at its mouth hide it from passing ships
   for (const s of [-1, 1]) for (let z = shore - 6; z < shore + 70; z += 6) crag(g, s * (24 + rnd() * 4 + z * .08), z, Math.min(gy(s * 26, z), sea) - 2, sea + 8 + rnd() * 6 - Math.max(0, z - shore) * .06, 5 + rnd() * 2, rnd() < .5 ? ROCK : DARKROCK);
