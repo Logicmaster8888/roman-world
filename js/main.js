@@ -11,6 +11,8 @@ import { createWork } from './workers.js';
 import { createCreatures } from './creatures.js';
 import { createEconomy } from './economy.js';
 import { armyPanel } from './armyui.js';
+import { createCitizens } from './citizens.js';
+import { dashboard, personCard, buildingCard } from './dashboard.js';
 
 const $ = id => document.getElementById(id);
 const status = t => { $('load').textContent = t; };
@@ -74,6 +76,7 @@ function placeCamera() {
   sun.position.set(fx, fy, fz).addScaledVector(sunDir, 800); sun.target.position.set(fx, fy, fz);
 }
 function pan(dx, dy) {
+  follow = null;
   const k = cam.dist * .0019, c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
   cam.tx -= (c * dx + s * dy) * k; cam.tz -= (-s * dx + c * dy) * k; clampTarget(); goal = null;
 }
@@ -132,8 +135,17 @@ function setMode(m, at) {
 const picks = [];
 const ray = new THREE.Raycaster(), hit = new THREE.Vector3();
 const marker = new THREE.Box3Helper(new THREE.Box3(), 0xffd84a); marker.visible = false; scene.add(marker);
+let follow = null;
+function showPerson(p) {
+  if (!p) return;
+  marker.visible = false; $('info').replaceChildren(personCard(citizens.S, p, { follow: q => { follow = q; } }));
+  $('info').dataset.person = p.id; shownPerson = p;
+}
+let shownPerson = null, shownPick = null;
 function select(x, y) {
-  let best = null;
+  let best = null; shownPerson = null; shownPick = null; delete $('info').dataset.person;
+  if (x !== undefined && citizens) { const p = citizens.pickPerson(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1, camera); if (p) { showPerson(p); return; } }
+  follow = null;
   if (x !== undefined) {
     ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
     let bv = Infinity; const size = new THREE.Vector3();
@@ -147,6 +159,8 @@ function select(x, y) {
   const d = document.createElement('p'); d.textContent = best.info.desc;
   const t = document.createElement('p'); t.className = 'where'; t.textContent = best.town || '';
   $('info').append(h, d, t);
+  shownPick = picks.indexOf(best);
+  if (citizens) $('info').append(buildingCard(citizens.S, citizens.S.byPick.get(shownPick)));
   if (panel && GROUNDS[best.info.name]) panel.open(GROUNDS[best.info.name]);
 }
 
@@ -186,7 +200,7 @@ function labels() {
 }
 
 // ---------- build the world ----------
-let life = null, army = null, work = null, creatures = null, econ = null, panel = null;
+let life = null, army = null, work = null, creatures = null, econ = null, panel = null, citizens = null, dash = null;
 // clicking a training ground opens the training panel on that side
 const GROUNDS = { 'Campus Martius': 'rome', 'Legion camp': 'rome', 'Gymnasium': 'greece', 'Naval harbour': 'greece' };
 async function build() {
@@ -216,12 +230,19 @@ async function build() {
   work = createWork(scene, WORLD, ground, markers, H);
   status('Saddling horses and waking the sea…'); await tick();
   creatures = createCreatures(scene, WORLD, ground, markers, H);
-  econ = createEconomy(scene, WORLD, ground, markers);
+  status('Settling the families into their homes…'); await tick();
+  citizens = createCitizens(scene, WORLD, H, ground, picks, markers, trees);
+  econ = createEconomy(scene, WORLD, ground, markers, citizens.S);
   makeUI(); select();
-  panel = armyPanel(army, { flyTo, goTo: name => { const P = places.find(p => p.name === name); if (P) flyTo(P); } });
+  const S = citizens.S;
+  panel = armyPanel(army, { flyTo, goTo: name => { const P = places.find(p => p.name === name); if (P) flyTo(P); }, cost: def => S.fmt(S.trainCost(def)), pay: def => S.payTraining(def), soldier: (u, man) => S.soldier(u, man), power: (def, exp) => S.unitPower(def, exp), recruitXp: () => S.recruitXp('atlantis'), treasury: () => S.fmt(S.treasury('atlantis').coins) });
+  S.forces = () => army.units;
+  dash = dashboard(citizens, { army: () => army, showPerson: p => { showPerson(p); const P = p.x != null ? { x: p.x, z: p.z, r: 10, dist: 60 } : places.find(q => q.name === 'Odysseus\'s ship'); if (P) flyTo(P); } });
+  $('econbtn').addEventListener('click', () => dash.toggle());
+  for (const [id, key] of [['pursebtn', 'purses'], ['homebtn', 'homes']]) $(id).addEventListener('click', e => { citizens.show[key] = !citizens.show[key]; e.currentTarget.setAttribute('aria-pressed', String(citizens.show[key])); });
   $('trainbtn').addEventListener('click', () => panel.toggle());
   $('loading').remove();
-  window.__atlantis = { cam, places, army, setMode, walker, flyTo, scene, treasury: econ.treasury, econ, creatures, work,
+  window.__atlantis = { cam, places, army, setMode, walker, flyTo, scene, econ, creatures, work, citizens, S, dash, showPerson,
     find: n => { const p = picks.find(q => q.info.name === n); if (!p) return null; const c = p.box.getCenter(new THREE.Vector3()); return [c.x, c.y, c.z]; },
     look: (n, dist = 60, yaw = .6, pitch = .6) => { const c = window.__atlantis.find(n); if (c) Object.assign(cam, { tx: c[0], tz: c[2], dist, yaw, pitch }); return c; } };   // handy from the browser console
   window.__world = { picks: picks.length, trees: trees.length, markers: markers.length, units: army.units.length, kinds: [...new Set(markers.map(m => m.kind + (m.job ? ':' + m.job : '')))].join(' ') };
@@ -231,11 +252,13 @@ $('walk').addEventListener('click', () => setMode(mode === 'walk' ? 'map' : 'wal
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 const clock = new THREE.Clock(); let time = 0, hud = 0;
 function treasury() {                               // the treasury line in the places panel
-  const T = econ.treasury, el = $('treasury'); if (!el) return;
-  el.innerHTML = '';
-  const b = document.createElement('b'); b.textContent = `Treasury: ${econ.fmt(T.gold)} denarii`;
-  const s = document.createElement('span'); s.textContent = T.last;
+  const S = citizens.S, T = S.treasury('atlantis'), el = $('treasury'); if (!el) return;
+  el.replaceChildren();
+  const b = document.createElement('b'); b.textContent = `Treasury: ${S.fmt(T.coins, true)}`;
+  const s = document.createElement('span'); s.textContent = `Day ${S.day + 1}. ${S.people.length} people. ${econ.treasury.last}`;
   el.append(b, s);
+  if (dash) dash.render();
+  if (shownPerson) showPerson(shownPerson); else if (shownPick != null && shownPick >= 0) { const box = $('info').querySelector('dl.kv'); if (box) box.replaceWith(buildingCard(S, S.byPick.get(shownPick))); }
 }
 function frame() {
   requestAnimationFrame(frame);
@@ -256,9 +279,13 @@ function frame() {
   if (army) army.update(dt, time);
   if (work) work(dt, time);
   if (creatures) creatures(dt, time);
-  if (econ) { econ(dt, time); if ((hud -= dt) < 0) { hud = .5; treasury(); } }
+  if (citizens) {
+    if (follow && mode === 'map') { cam.tx += (follow.x - cam.tx) * Math.min(1, dt * 3); cam.tz += (follow.z - cam.tz) * Math.min(1, dt * 3); goal = null; }
+    citizens.update(dt, time, camera, mode === 'walk' ? walker : { x: cam.tx, z: cam.tz });
+  }
+  if (econ) { econ(dt, time); if ((hud -= dt) < 0) { hud = 1; treasury(); } }
   if (panel) panel.tick();
-  placeCamera(); if (places.length) labels();
+  placeCamera(); if (places.length) labels(); if (citizens) citizens.labels(camera);
   renderer.render(scene, camera);
 }
 build().then(frame).catch(e => { status('Something went wrong while building the world: ' + e.message); console.error(e); });

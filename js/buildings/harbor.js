@@ -75,7 +75,7 @@ export function harborWorks(p, L, S) {
   box(cu, M.plaster, 0, 0, 3.6, 6, 3.4); roof(cu, M.roofA, 0, 0, 3.6, 6, 3.4, 1.2);
   box(cu, M.wood, 3.9, 0, .9, 2.6, .9); mk(cu, G.sph, M.gold, 3.9, .95, .6, .16, .12, .16);
   for (const s of [-1, 1]) goods(cu, 5.5, s * 5, 5, 1.2);
-  marker(g, q0 + 7.5, 75, { kind: 'pay', n: 7, look: 'citizen', clerk: 'master', amount: 40, what: 'harbour dues from a merchant' }, .1, Math.PI / 2);
+  marker(g, q0 + 7.5, 75, { kind: 'pay', n: 7, look: 'citizen', clerk: 'master', amount: 4, what: 'harbour dues on a cargo (2.5%)' }, .1, Math.PI / 2);
   for (let i = 0; i < 14; i++) goods(g, q0 + 4 + rnd() * 12, -zr + 10 + rnd() * (zr + 40), 5, 1.5);
   // timber piers with moored ships
   const piers = [-110, -60, -5, 50, 105];

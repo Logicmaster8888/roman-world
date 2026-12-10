@@ -64,11 +64,41 @@ body[data-mode=walk] #help b:nth-child(-n+8),body[data-mode=walk] #help span:nth
 .tabs button:focus-visible,.train:focus-visible,.mini:focus-visible,.x:focus-visible{outline:2px solid var(--terra);outline-offset:2px}
 @media(max-width:700px){#army{top:auto;bottom:0;left:0;right:0;width:auto;max-height:58vh;border-radius:14px 14px 0 0}body.army #info{display:none}
 #help{display:none}#atlas{width:auto;right:14px;display:flex;gap:8px;align-items:center;padding:8px 10px;overflow-x:auto}#atlas h1,#atlas p{display:none}#towns{display:flex;gap:8px}.acts{margin:0;flex:none}.town,.walkbtn{margin:0;flex:none;width:auto}}
+
+/* economy: panel, tiles, tables, cards, gold labels */
+.tog[aria-pressed=true]{background:var(--gold);color:#2a211b}
+#econ{top:14px;right:14px;width:440px;max-height:calc(100vh - 28px);overflow:auto;padding:12px 14px}
+#econ[hidden]{display:none}body.econ #army{display:none}
+.clock{font-size:14px;margin:2px 0 6px}.speeds{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.speeds .mini[aria-pressed=true]{background:var(--terra);color:#fff6e6}
+.isles button{font-size:13px}.tabs{flex-wrap:wrap}
+#econ{width:480px}#econ .tabs:not(.isles) button{flex:1 0 auto;font-size:13px;padding:0 8px;min-height:40px}.ebody{overflow-x:auto}
+.dt.wide{font-size:12px}.dt.wide td,.dt.wide th{padding:2px 3px}.dt.stats{width:auto}.dt.stats td,.dt.stats th{text-align:center;padding:2px 7px}.item{display:inline-block;margin:2px 4px 2px 0}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:6px 0 8px}
+.tile{background:rgba(255,255,255,.62);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.tile .tl{font-size:12px;opacity:.75}.tile b{font:700 20px Cinzel,serif;line-height:1.1}.tile .ts{font-size:12px;opacity:.8}
+.coins{display:inline-flex;gap:4px;align-items:center;font-weight:700}.coins i{font-style:normal;font-size:13px;padding:1px 6px;border-radius:999px;color:#2a211b}
+.coins .au{background:#e8c25a}.coins .ag{background:#d9dde2}.coins .cu{background:#d39a6a}.tile .coins i{font-size:15px}
+.dt{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 8px}.dt th{text-align:left;font-weight:700;border-bottom:1px solid rgba(42,33,27,.25);padding:3px 4px}.dt td{padding:3px 4px;border-bottom:1px solid rgba(42,33,27,.08);vertical-align:middle}
+.dt.prices td:nth-child(n+5){text-align:right}
+.spark{width:64px;height:18px}.spark polyline{fill:none;stroke:var(--terra);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.up{color:#8a3a1a}.down{color:#2f6a3a}.flat{opacity:.6}
+.ok{color:#2f6a3a;font-weight:700}.warn{color:#8a6414;font-weight:700}.bad{color:#a3322a;font-weight:700}
+.msg{background:rgba(216,169,64,.18);border-radius:8px;padding:6px 8px;font-size:14px}
+.builds{display:flex;flex-wrap:wrap;gap:6px}
+.log{list-style:none;margin:0;padding:0;font-size:13px}.log li{padding:5px 0;border-bottom:1px solid rgba(42,33,27,.08);display:grid;gap:1px}.log .when{font-size:11px;opacity:.65}.log li.click{cursor:pointer}.log li.click:hover{background:rgba(180,83,46,.08)}
+.linkish{border:0;background:none;padding:0;color:var(--terra);font:inherit;text-decoration:underline;cursor:pointer;text-align:left}
+#info{max-height:calc(100vh - 220px);overflow:auto}
+#info .sub{font-size:14px;margin:0 0 6px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 4px;font-size:14px}.kv dt{font-weight:700}.kv dd{margin:0}
+.hpbar{display:inline-block;width:80px;height:8px;border-radius:4px;background:rgba(42,33,27,.15);overflow:hidden;vertical-align:middle}.hpbar i{display:block;height:100%}.hpbar i.ok{background:#4f8a4a}.hpbar i.warn{background:#d8a940}.hpbar i.bad{background:#a3322a}
+.gold{position:fixed;left:0;top:0;z-index:2;padding:1px 7px;border-radius:999px;font:700 12px "Alegreya Sans",sans-serif;pointer-events:none;white-space:nowrap}
+.gold.purse{background:rgba(42,33,27,.78);color:#f4d27a}.gold.house{background:rgba(216,169,64,.92);color:#2a211b;font-size:13px}.gold.house.neg{background:rgba(163,50,42,.9);color:#fff6e6}
+@media(max-width:700px){#econ{top:auto;bottom:0;left:0;right:0;width:auto;max-height:62vh;border-radius:14px 14px 0 0}body.econ #info{display:none}}
 </style>
 </head>
 <body>
 <div id="loading"><div><h1>Atlantis</h1><span id="load">Loading…</span></div></div>
-<div id="atlas" class="panel"><h1>Atlantis</h1><div class="acts"><button id="walk" class="walkbtn">Walk the streets</button><button id="trainbtn" class="walkbtn alt">Train units</button></div><p id="treasury" title="Gold from the mine is struck into coin at the mint. The treasury pays the legion and takes harbour dues."></p><p>Places</p><div id="towns"></div></div>
+<div id="atlas" class="panel"><h1>Atlantis</h1><div class="acts"><button id="walk" class="walkbtn">Walk the streets</button><button id="trainbtn" class="walkbtn alt">Train units</button></div><div class="acts"><button id="econbtn" class="walkbtn alt">Economy</button><button id="pursebtn" class="walkbtn alt tog" aria-pressed="false" title="Show the purse over each person's head">Purses</button><button id="homebtn" class="walkbtn alt tog" aria-pressed="false" title="Show each household's savings over its house">Savings</button></div><p id="treasury" title="Gold, silver and copper: 1 aureus = 25 denarii = 400 asses. The treasury takes taxes, harbour dues, tickets and the mint's new coin, and pays wages, the legion and the games."></p><p>Places</p><div id="towns"></div></div>
 <section id="army" class="panel" hidden aria-label="Train units">
   <div class="ahead"><h2>Train units</h2><button class="x" aria-label="Close the training panel">×</button></div>
   <div class="tabs" role="tablist"><button data-f="rome" role="tab">Rome</button><button data-f="greece" role="tab">Greece</button></div>

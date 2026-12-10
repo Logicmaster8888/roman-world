@@ -54,6 +54,10 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 | `js/workers.js` | People at work: fishers, smiths, loggers, sawyers, shipwrights, the ship master, hunters and deer, theatre audiences. |
 | `js/creatures.js` | Animals and sea beings: horses, oxen, the olive-mill donkey, eagles, the Minotaur, mermaids, the Ketos, hippocamps, dolphins, the whirlpool, Odysseus's ship. |
 | `js/economy.js` | The gold convoy from mine to mint, pay and customs queues, and the treasury shown in the HUD. |
+| `js/society.js` | The people and their economy as plain data (no drawing): homes and households, jobs and owners, goods and services with supply-and-demand prices, taxes, debt, the arena and betting, pirates, hunts, fleets, upgrades, classes, Odysseus the trader, and the planner. |
+| `js/stats.js` | The numbers behind fights and ranks: stat lines (attack, charge, armour, defence, shield, hits, morale, heat, ground), item ranks Common I to Rare III, the counter table, facing, the kill roll, group battles, auto-resolve, ship classes and the economic classes. |
+| `js/citizens.js` | Moves and draws every citizen on a walking graph, open plots for new buildings, gold labels over heads and houses, and the merchant fleet. |
+| `js/dashboard.js` | The economy panel (overview, prices, jobs, people, forces, planner, events) and the cards for a clicked person or building. |
 | `js/life.js` | People on the streets and in crowds, drilling and marching soldiers, herds, ox carts, moored and sailing ships, the lighthouse fire. |
 | `js/main.js` | Renderer, sky, light, strategy camera, walk mode, click-to-inspect, labels and HUD. |
 
@@ -67,8 +71,11 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 ### Checking the map
 `node tools/audit.mjs` builds the whole world in Node (after `npm i three@0.160.0`) and lists anything that overlaps where it shouldn't: buildings clipping each other, roads through buildings, crops or trees inside walls, two farms' fields on the same ground, roads crossing without a junction, sites on the same ground. Run it after every change to the map; it should report zero everywhere. Fields belong to exactly one farm, keep off every site and the aqueduct, and trees never grow inside a wall.
 
+### The economy and fights
+Sums are kept in asses (1 aureus = 25 denarii = 400 asses). A day lasts 20 minutes at 1×. Prices follow base × (demand ÷ supply) ^ e, with e = 0.35 for staples, 0.55 for Uncommon goods and 0.8 for Rare ones. People buy their needs first and better things only with money to spare, up to the rank their class routinely buys. A fight's kill roll grows by 12% for every point of attack over the target's armour, shield and defence, with facing, ground, charges, fatigue and morale. To try the economy headless, build the world in Node as `tools/audit.mjs` does and call `createCitizens(...)` then `update(dt)` in a loop.
+
 ### Planned
-A Greek island with the Greek buildings moved there (Atlantis becomes fully Roman), with a Roman and a Greek version of every feature. Craft villages and philosophers. Families in every house, each with a purse in gold, silver and copper coins; wages, food and market prices driven by supply and demand; the mine and the arena for those in debt; betting at the arena; a toggle to show each person's and each household's gold. Then the remaining wonders, walk-mode collisions, and battles between trained units.
+A street-detail pass, a winery and an olive farm, then the Greek island with the Greek buildings moved there (Atlantis becomes fully Roman), with a Roman and a Greek version of every feature. Craft villages and philosophers. 3D sites for the new mines, smelter and lava forge, fishing grounds, a floating harbour, beach and naval towns, the Titans' island. Then the remaining wonders, walk-mode collisions, and battles between trained units.
 
 ### Porting later (Unity, Godot, Unreal)
 Every building is built from a handful of primitives in `kit.js`, laid out from plain data in `world.js`. A port can reuse `world.js` and the layout logic, and swap the primitives for prefabs or exported glTF models.

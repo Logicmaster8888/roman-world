@@ -14,7 +14,7 @@ export const WORLD = {
   ],
   settlements: [
     {
-      id: 'atlantis', name: 'Atlantis', tier: 'city', x: 0, z: 0, r: 172, farmland: 250, walkers: 480, patrols: 8,
+      id: 'atlantis', name: 'Atlantis', tier: 'city', x: 0, z: 0, r: 172, farmland: 250, walkers: 220, patrols: 8,
       terrace: { N: 5, P: 32, rise: 4.2 },          // 10 x 10 blocks stepping down to the harbour in the east
       // Special districts on the street grid. Key = "blockX,blockZ" (blocks run -5..4, 32 m each).
       special: {

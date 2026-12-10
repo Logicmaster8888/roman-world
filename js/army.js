@@ -321,16 +321,16 @@ export function createArmy(scene, W, ground, markers) {
   return {
     queue, units,
     onChange(f) { listeners.push(f); },
-    train(type) {
+    train(type, exp = 0) {
       const def = UNITS[type], q = queue[def.faction];
       if (q.length >= 5) return false;
-      q.push({ type, t: 0, time: def.time }); changed(); return true;
+      q.push({ type, t: 0, time: def.time, exp }); changed(); return true;
     },
     dismiss(id) { const u = units.find(u => u.id === id); if (!u) return; if (u.def.ship) { u.wantHome = true; if (u.state === 'launch') { u.state = 'leave'; u.leg = 0; } changed(); } else dismiss(id); },
     where(id) { const u = units.find(u => u.id === id); return u && { x: u.x, z: u.z }; },
     status(u) { return u.state === 'march' ? 'Marching to the field' : u.state === 'leave' ? (u.def.ship ? 'Returning to harbour' : 'Marching off') : u.state === 'launch' ? 'Rowing out' : u.state === 'patrol' ? 'On patrol' : 'Drilling'; },
     update(dt, time) {
-      for (const f of Object.keys(queue)) { const q = queue[f]; if (!q.length) continue; q[0].t += dt; if (q[0].t >= q[0].time) { const it = q.shift(); spawn(it.type); changed(); } }
+      for (const f of Object.keys(queue)) { const q = queue[f]; if (!q.length) continue; q[0].t += dt; if (q[0].t >= q[0].time) { const it = q.shift(); const u = spawn(it.type); if (u) u.exp = it.exp || 0; changed(); } }
       F.begin();
       for (const u of [...units]) { if (u.def.ship) { updateShip(u, dt, time); continue; } const st = updateUnit(u, dt, time); if (units.includes(u)) drawUnit(u, st, time); }
       for (let i = shots.length - 1; i >= 0; i--) {

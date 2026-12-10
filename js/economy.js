@@ -2,7 +2,7 @@
 //   goldStore: the strongbox at the mine where the convoy loads     mintDock: the mint yard where it unloads
 //   pay { n, look, amount, clerk, what }: a queue at a pay table. amount < 0 is paid out of the treasury, > 0 is taken in.
 // A guarded ox-cart carries ingots from the mine along the Mine, Epidaurus and West roads into Atlantis and up to the mint.
-// The treasury object is shared with the HUD: { gold, last, mined, paid, dues }.
+// The money itself is kept by society.js: the convoy, the pay table and the customs house pay into and out of its treasury.
 import { rnd, pick } from './kit.js';
 import { Figures, drawMan, mkFig } from './army.js';
 import { BEAST, LK, drawBeast, lookOf, turn } from './workers.js';
@@ -11,10 +11,14 @@ const WOOD = 0x6e4e30, DARK = 0x4a3422, IRON = 0x55575c, GOLD = 0xe0b040, CHEST 
 const OXEN = [0xd8d0c0, 0x8a6a48, 0xb8a080];
 const fmt = n => Math.round(n).toLocaleString('en-US');
 
-export function createEconomy(scene, W, ground, markers) {
+export function createEconomy(scene, W, ground, markers, S) {
   const F = new Figures(scene, 900), movers = [], bits = [];
-  const T = { gold: 180000, last: 'The treasury is sealed and counted.', mined: 0, paid: 0, dues: 0, struck: 0 };
-  const note = (amt, what) => { T.gold += amt; if (amt > 0) (what.includes('dues') ? T.dues += amt : T.mined += amt); else T.paid -= amt; T.last = `${amt > 0 ? '+' : '−'}${fmt(Math.abs(amt))} ${what}`; };
+  const T = { last: 'The treasury is sealed and counted.' };
+  const note = (amt, what) => {                                     // amounts here are in denarii; society keeps asses (16 to the denarius)
+    const a = Math.abs(amt) * 16, k = /dues/.test(what) ? 'harbour dues (portorium)' : /legion|pay/.test(what) ? 'pay of the legion' : what;
+    if (amt > 0) S.earn('atlantis', a, k); else S.spend('atlantis', a, k);
+    T.last = `${amt > 0 ? '+' : '−'}${S.fmt(a, true)} ${what}`;
+  };
   const at = (m, dx, dz) => { const c = Math.cos(m.ry || 0), s = Math.sin(m.ry || 0); return [m.x + dx * c + dz * s, m.z - dx * s + dz * c]; };
   const of = k => markers.filter(m => m.kind === k);
 
@@ -47,7 +51,7 @@ export function createEconomy(scene, W, ground, markers) {
       if (c.wait <= 0) { c.dir = c.d > c.L / 2 ? -1 : 1; c.full = c.dir > 0; }
     } else {
       c.d += c.dir * dt * 2.6; moving = true;
-      if (c.d >= c.L) { c.d = c.L; c.wait = 20; c.full = false; note(25000, 'gold from the mine, delivered to the mint'); }
+      if (c.d >= c.L) { c.d = c.L; c.wait = 20; c.full = false; note(2500, 'gold from the mine, struck into coin at the mint'); }
       if (c.d <= 0) { c.d = 0; c.wait = 20; c.full = true; }
     }
     const [x, z, a] = posAt(c, c.d), want = c.dir > 0 ? a : a + Math.PI;
@@ -100,7 +104,7 @@ export function createEconomy(scene, W, ground, markers) {
         if (p.slot === 0) {
           p.t += dt;
           if (p.t > 3.5) {                                            // paid (or paid in): coins change hands, he walks round to the back
-            p.t = 0; note(m.amount || -75, m.what || (m.amount > 0 ? 'harbour dues' : 'pay'));
+            p.t = 0; note(m.amount || -6, m.what || (m.amount > 0 ? 'harbour dues' : 'pay'));
             const [cx, cz] = at(m, 0, -.6); for (let i = 0; i < 6; i++) bits.push({ x: cx, y: m.y + 1.05, z: cz, vx: (p.x - cx) * .8 * (m.amount > 0 ? -1 : 1) + (rnd() - .5) * .4, vy: 1.4 + rnd(), vz: (p.z - cz) * .8 * (m.amount > 0 ? -1 : 1) + (rnd() - .5) * .4, t: 0 });
             if (m.amount > 0) for (const b of bits.slice(-6)) { b.x = p.x; b.z = p.z; }
             taken.delete(0); p.slot = -1; p.wi = 0;
@@ -123,7 +127,6 @@ export function createEconomy(scene, W, ground, markers) {
     if (convoy) updateConvoy(convoy, dt, time);
     for (const q of queues) updateQueue(q, dt, time);
     for (let i = bits.length - 1; i >= 0; i--) { const s = bits[i]; s.t += dt; if (s.t > .9) { bits.splice(i, 1); continue; } s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 5 * dt; F.put('stone', GOLD, s.x, s.y, s.z, 0, 0, 0, 0, 1.1, .5, 1.1); }
-    T.struck += dt * 3;                                               // the striking teams at the mint
     F.end();
   }
   update.movers = movers; update.treasury = T; update.fmt = fmt;

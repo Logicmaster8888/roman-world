@@ -51,7 +51,7 @@ export function armyCamp(p, L, S) {
   const pt = bld(g, 'Pay table', 'Pay day. Under Augustus a legionary earned 225 denarii a year, paid in three instalments. Deductions came off first: food, boots, tent, and a sum held back in the standards\' savings bank. Every coin here came from the treasury, and every one of those from the mine and the mint.', 0, 11.4);
   box(pt, M.wood, 0, 0, 2.6, .9, .9); for (const s of [-1, 1]) mk(pt, G.sph, M.gold, s * .7, .95, 0, .16, .12, .16);
   box(pt, M.dark, .2, 0, .6, .4, .3, .9);
-  marker(g, 0, 12.1, { kind: 'pay', n: 8, look: 'legionaries', clerk: 'master', amount: -75, what: 'paid to a legionary (a third of his year)' }, 0, 0);
+  marker(g, 0, 12.1, { kind: 'pay', n: 8, look: 'legionaries', clerk: 'master', amount: -6, what: 'ten days\' pay (stipendium) to a legionary' }, 0, 0);
 }
 
 // The Labyrinth of the Minotaur: a walled maze generated from a seed, with the beast's hall at its heart.

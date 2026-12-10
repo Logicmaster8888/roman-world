@@ -75,6 +75,25 @@ export const UNITS = {
   },
 };
 
+// Stat lines (our own numbers, see stats.js): attack, charge, armour, defence skill, shield, hits, morale, heat,
+// ground bonuses, missiles, archetype for the counter table, and the secondary armour of a mount (sec).
+const G = (scrub, sand, forest, snow) => ({ scrub, sand, forest, snow });
+export const UNIT_STATS = {
+  hoplites: { atk: 8, chg: 3, arm: 6, def: 4, shd: 4, hits: 1, mor: 9, heat: 2, style: 'spear', arch: 'spear', ground: G(0, -1, -3, -2), flags: ['phalanx'] },
+  spartans: { atk: 13, chg: 4, arm: 7, def: 7, shd: 4, hits: 2, mor: 15, heat: 1, style: 'spear', arch: 'spear', ground: G(0, 0, -2, -1), flags: ['phalanx', 'frighten infantry'] },
+  phalangites: { atk: 10, chg: 3, arm: 5, def: 3, shd: 2, hits: 1, mor: 9, heat: 2, style: 'spear', arch: 'spear', ground: G(-1, -1, -4, -3), flags: ['phalanx', 'long pike'] },
+  peltasts: { atk: 4, chg: 2, arm: 1, def: 3, shd: 2, hits: 1, mor: 6, heat: -1, miss: 7, ammo: 6, style: 'spear', arch: 'ranged', ground: G(2, 0, 3, 0), flags: ['skirmish'] },
+  companions: { atk: 11, chg: 9, arm: 6, def: 3, shd: 0, hits: 1, mor: 12, heat: 1, sec: 2, style: 'spear', arch: 'cavalry', ground: G(0, -1, -4, -3), flags: ['wedge', 'power charge'] },
+  trireme: { atk: 0, arm: 0, def: 0, hits: 30, mor: 8, ram: 9, marines: 30, arch: 'ranged', ship: true },
+  legionaries: { atk: 9, chg: 3, arm: 6, def: 5, shd: 5, hits: 1, mor: 11, heat: 2, miss: 10, ammo: 2, missAp: true, style: 'dagger', arch: 'sword', ground: G(0, 0, -1, -1), flags: ['pila (armour-piercing)', 'testudo'] },
+  praetorians: { atk: 11, chg: 3, arm: 7, def: 6, shd: 4, hits: 1, mor: 13, heat: 2, miss: 10, ammo: 2, missAp: true, style: 'dagger', arch: 'sword', ground: G(0, 0, -1, -1), flags: ['pila (armour-piercing)', 'testudo'] },
+  archers: { atk: 3, chg: 1, arm: 2, def: 2, shd: 0, hits: 1, mor: 6, heat: 0, miss: 9, ammo: 30, style: 'dagger', arch: 'ranged', ground: G(1, 0, 2, 0), flags: ['fire arrows'] },
+  slingers: { atk: 2, chg: 1, arm: 0, def: 2, shd: 0, hits: 1, mor: 5, heat: -1, miss: 7, ammo: 25, style: 'brawl', arch: 'ranged', ground: G(2, 0, 1, 0), flags: ['skirmish'] },
+  ala: { atk: 8, chg: 6, arm: 5, def: 3, shd: 3, hits: 1, mor: 9, heat: 1, sec: 2, style: 'blade', arch: 'cavalry', ground: G(0, -1, -4, -3), flags: ['cantabrian circle'] },
+  scorpio: { atk: 2, chg: 0, arm: 2, def: 1, shd: 0, hits: 1, mor: 6, heat: 1, miss: 16, ammo: 40, missAp: true, style: 'brawl', arch: 'ranged', ground: G(0, 0, -2, -1), flags: ['artillery'], sec: 8 },
+};
+for (const [k, u] of Object.entries(UNITS)) u.stats = UNIT_STATS[k];
+
 // Figures that are not soldiers you train: the amphitheatre and its crowd.
 export const LOOKS = {
   murmillo: { tunic: 0xc9b48a, armour: STEEL, helmet: 'full', crest: 'greek', crestColor: 0x9c3324, shield: 'scutum', shieldColor: 0x9c3324, sword: true },
