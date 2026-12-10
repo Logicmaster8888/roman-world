@@ -1,6 +1,6 @@
 // dashboard.js: the economy panel (numbers for every island), the planner, and the cards shown when you click a person or a building.
 // Everything is built with DOM nodes and textContent, so names and log lines are never read as HTML.
-import { GOODS, fmt, coins, STATUS, WEAPONS, ARMOUR, worth, DAY, itemName, CREATURES } from './society.js';
+import { GOODS, fmt, coins, STATUS, WEAPONS, ARMOUR, worth, DAY, itemName, CREATURES, tradeOf } from './society.js';
 import { RANKS, MAXRANK, ARCH, COUNTER, DIFFICULTY, CLASSES, SHIP_CLASSES, BODY, ITEM, itemStats, payGrade, xpRank, POWER } from './stats.js';
 import { UNITS } from './units.js';
 
@@ -113,6 +113,8 @@ export function dashboard(C, opts = {}) {
     body.append(table(['Creature', 'Where', 'State', ...STAT_HEAD], B.map(b => { const L = S.beastLine(b); L.power = CREATURES[b.key].power; return [b.name + (b.n > 1 ? ` (${b.n})` : ''), b.where, b.peaceful ? 'peaceful' : b.alive ? `at large, ${Math.round(b.hp)}% health` : `slain, back in ${Math.max(0, b.back - (S.day - b.day))} days`, ...statRow(L)]; }), 'wide'));
     const pirates = S.people.filter(p => p.hh.kind === 'pirate' && p.kind === 'adult'), pp = pirates.reduce((a, p) => a + S.line(p).power, 0);
     body.append(el('h3', null, 'Pirates of the cove'), el('p', 'role', `${pirates.length} pirates, total strength ${pp}, about ${Math.max(1, Math.ceil(pirates.length / 8))} ships. The cove takes on new hands when it has room; the legion can storm it.`));
+    const raiders = S.people.filter(p => p.hh.kind === 'raider' && p.kind === 'adult'), rp = raiders.reduce((a, p) => a + S.line(p).power, 0), lr = S.lastRaid;
+    body.append(el('h3', null, 'Raiders of the northern wilds'), el('p', 'role', `${raiders.length} raiders, total strength ${rp}. ${S.stats.landRaids || 0} raids so far${lr ? `; the last fell on the ${lr.at.title.toLowerCase()} on day ${lr.day + 1}` : ''}. They take in deserters, runaways and ruined farmers, raid farms and outlying works within a day's march, and sell the loot at their camp. The frontier fort's garrison fights beside the workers, and the legion can storm the camp.`));
     body.append(el('h3', null, 'Fleet'));
     const rows = S.ships.map(sh => { const up = el('span'); const b = el('button', 'mini', sh.tier >= MAXRANK ? 'Top rank' : `Rank up · ${fmt(S.upgradeCost(sh), true)}`); b.disabled = sh.tier >= MAXRANK; b.addEventListener('click', () => { msg = S.upgrade(sh); render(); }); up.append(b);
       for (const w of ['hold', 'sails', 'ram']) { const U = S.UPGRADES[w], bb = el('button', 'mini', `${w} · ${fmt(U.cost, true)}`); bb.addEventListener('click', () => { msg = S.upgradeShip(sh, w); render(); }); up.append(bb); }
@@ -240,7 +242,9 @@ export function buildingCard(S, e) {
     if (L.workers.length) kv('Working here', L.workers.slice(0, 8).map(p => p.name.split(',')[0]).join(', ') + (L.workers.length > 8 ? ` and ${L.workers.length - 8} more` : ''));
     const outs = Object.entries(L.out || {}); if (outs.length) kv('Makes', outs.map(([k, q]) => `${q} ${GOODS[k].unit}${q === 1 ? '' : 's'} of ${GOODS[k].name.toLowerCase()} a worker a day`).join(', ') + (Object.keys(L.in || {}).length ? `, from ${Object.keys(L.in).map(k => GOODS[k].name.toLowerCase()).join(' and ')}` : ''));
     if (L.short) kv('Short of', GOODS[L.short]?.name || L.short);
-    if (L.sells?.length) kv('Sells', L.sells.map(k => `${GOODS[k].name} ${fmt(S.islands[L.island].prices[k], true)}`).join(', '));
+    { const td = tradeOf(L), nm = k => GOODS[k] ? `${GOODS[k].name}${S.islands[L.island].prices[k] != null ? ' ' + fmt(S.islands[L.island].prices[k], true) : ''}` : k;
+      kv('Sells', td.sells.map(nm).join(', ') || 'nothing'); kv('Buys', td.buys.map(nm).join(', ') || 'nothing'); }
+    if (L.seats?.length) kv('In the stands now', `${L.seats.filter(q => q.p).length} of ${L.seats.length} places taken`);
     if (L.service) kv('Service', `${L.service} at ${fmt(S.islands[L.island].prices['svc_' + L.service], true)}`);
     if (L.ticket != null) kv('Entry', L.ticket ? `${fmt(L.ticket)}${L.greek ? ' (two obols, as at a Greek theatre)' : ''}` : 'free tokens (tesserae), paid for by the sponsor of the games');
     if (L.fields) kv('Fields joined to it', Object.entries(L.fields).filter(([, n]) => n).map(([k, n]) => `${n} ${k === 'wheat' ? 'of wheat' : k === 'vines' ? 'of vines' : k === 'olives' ? 'of olives' : 'lying fallow'}`).join(', ') || 'none yet');

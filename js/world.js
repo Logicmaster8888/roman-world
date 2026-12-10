@@ -165,7 +165,7 @@ export const WORLD = {
     { name: 'Naval road', join: 'North road', from: [-20, -196], via: [[-52, -238], [-48, -282]], to: [-28, -300] },
     { name: 'Tibur road', from: [-200, -362], via: [[-248, -398], [-245, -472], [-300, -486]], to: [-343, -486] },
     { name: 'Timber road', join: 'Tibur road', from: [-215, -375], to: [-136, -418] },
-    { name: 'Hunters\' track', from: [-517, -520], via: [[-640, -545]], to: [-780, -480] },
+    { name: 'Hunters\' track', from: [-517, -520], via: [[-640, -545]], to: [-780, -480], walk: 'Tibur road' },   // walk: a footpath through Hadrian's Villa joins it to the Tibur road
     { name: 'Cove road', from: [-380, 378], via: [[-352, 500]], to: [-338, 614] },
     { name: 'Knossos road', from: [-390, 1286], via: [[-340, 1306]], to: [-280, 1326] },
     { name: 'Labyrinth road', from: [-216, 1452], to: [-166, 1430] },

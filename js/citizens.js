@@ -6,6 +6,7 @@ import { THREE, rnd, pick, M, G, mk } from './kit.js';
 import { createSociety, DAY, fmt } from './society.js';
 import { occupied, field, slope, inSettlement } from './terrain.js';
 import { makeShip } from './buildings/harbor.js';
+import { goodColor } from './trade.js';
 
 const o3 = new THREE.Object3D(), col = new THREE.Color();
 const TUNIC = { rich: [0xf6f3ec, 0xf2efe6, 0xe9e4d8], mid: [0xd8c9a0, 0x5c6f8f, 0x7b8a4a, 0xc79a4a, 0x4f7f7a, 0xb08850], poor: [0x9c8a6a, 0x8a7a5a, 0xa8946c, 0x7a6a50, 0x9c4a2f] };
@@ -43,6 +44,9 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
     for (const i of ids) for (const [j] of nearNodes(nodes[i][0], nodes[i][1], 11)) if (!ids.includes(j)) link(i, j);
     for (const i of [ids[0], ids[ids.length - 1]]) { const nb = nearNodes(nodes[i][0], nodes[i][1], 130).filter(([j]) => !ids.includes(j)); if (nb.length && !adj[i].some(([j]) => !ids.includes(j))) link(i, nb[0][0]); }
   });
+  // footpaths: a road that ends at an estate's wall is walked on through the grounds to the road named in its 'walk'
+  (W._roads || []).forEach((R, r) => { if (!R.walk) return; const k = (W._roads || []).findIndex(Q => Q.name === R.walk); if (k < 0) return;
+    const a = roadNodes[r][0], ids = roadNodes[k]; let bj = -1, bd = 1e9; for (const j of ids) { const d = Math.hypot(nodes[j][0] - nodes[a][0], nodes[j][1] - nodes[a][1]); if (d < bd) { bd = d; bj = j; } } if (bj >= 0) link(a, bj); });
   const nearest = (x, z) => { for (const r of [40, 120, 400, 1500]) { const n = nearNodes(x, z, r); if (n.length) return n[0][0]; } return -1; };
   // shortest paths, remembered
   const cache = new Map();
@@ -117,6 +121,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
         for (let i = 0; i < n; i++) { const ph = m.a0 + (i + .5) / n * (m.a1 - m.a0), [x, z] = at(m, Math.sin(ph) * row.r, Math.cos(ph) * row.r); seats.push({ x, z, y: m.y + row.y - .42, ry: Math.atan2(sx - x, sz - z), band: k < R / 4 ? 0 : k < R * .7 ? 1 : 2, sit: true }); } });
     }
     L.seats = (L.seats || []).concat(seats);
+    for (const q of S.places) if (q !== L && q.arena && m.kind === 'arena' && Math.hypot(q.x - m.x, q.z - m.z) < 90) q.seats = L.seats;   // the imperial box shares the stands
   }
   // other sights, baths, temples and gardens: their painted crowds give way to the visitors who are really there
   for (const m of markers) {
@@ -194,7 +199,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
     if (p.hp < 45 && p.plan !== 'doctor' && p.kind !== 'child' && (p.purse + p.hh.savings) > 40) { const D = S.doctor(p); if (D) { goPlace(p, D, 'doctor'); return; } }
     const work = p.office?.place || p.job;
     if (p.kind === 'adult' && work && !p.domestic) {
-      const fest = S.festival() && !p.office && !work.arena && !/actor/.test(work.trade) && !work.guard, end = fest ? .6 + o * .4 : .79 + o;   // on festival days work stops early for the games
+      const fest = S.festival() && !p.office && !work.arena && !/actor/.test(work.trade) && !work.guard, end = fest ? .56 + o * .4 : .79 + o;   // on festival days work stops early for the games
       if (t < .53 + o || (t > .64 && t < end)) { if (!(p.atWork && p.target === work)) goPlace(p, work, 'work'); return; }
       if (t < .64 && p.lunched !== S.day) { const F = S.foodStop(p); if (F) { p.atWork = false; goPlace(p, F, 'lunch'); return; } }
       if (t >= end) {
@@ -222,7 +227,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
   const bodyG = new THREE.CylinderGeometry(.17, .3, 1.15, 6).translate(0, .575, 0), headG = new THREE.SphereGeometry(.16, 6, 5).translate(0, 1.33, 0);
   const inst = (geo, mat) => { const m = new THREE.InstancedMesh(geo, mat, CAP); m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
   const body = inst(bodyG, new THREE.MeshLambertMaterial({ color: 0xffffff })), head = inst(headG, new THREE.MeshLambertMaterial({ color: 0xffffff }));
-  const basket = inst(new THREE.BoxGeometry(.34, .22, .26), M.wood);
+  const basket = inst(new THREE.BoxGeometry(.34, .22, .26), new THREE.MeshLambertMaterial({ color: 0xffffff }));   // tinted by what was bought
   const shown = [];
 
   // new houses and farms on open plots
@@ -296,13 +301,14 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
   function update(dt, time, camera, focus) {
     const sdt = dt * S.speed; S.tick(sdt); acc += sdt;
     if (S.speed > 0 && acc > DAY / 400) { const n = Math.floor(acc / (DAY / 400)); acc -= n * DAY / 400; if (S.t > .4 && S.t < .75 && rnd() < .02 * n) S.bout(); }
-    const fx = focus.x, fz = focus.z, far2 = 650 * 650;
+    const fx = focus.x, fz = focus.z, far2 = 650 * 650, seen = Math.min(650, Math.max(160, (camera.position?.y || 200) * 2.4)), seen2 = seen * seen;   // out of sight, people walk the long way faster
     shown.length = 0;
     for (const p of people) {
       if (p.sp === undefined) init(p);                                   // born or arrived since the last frame
+      if (p.ride) continue;                                              // riding home on a new horse (drawn by trade.js)
       if (S.speed > 0) {
         if (!p.path && (p.next -= sdt) <= 0) { p.next = 2 + rnd() * 3; decide(p); }
-        if (p.path) { const dx = p.x - fx, dz = p.z - fz, offscreen = dx * dx + dz * dz > far2; stepPath(p, p.sp * sdt * (offscreen ? 4 : 1)); }
+        if (p.path) { const dx = p.x - fx, dz = p.z - fz, offscreen = dx * dx + dz * dz > seen2; stepPath(p, p.sp * sdt * (offscreen ? 5 : 1)); }
         else if (p.atWork) { p.acc += sdt; if (p.acc > 1) { if (p.state === 'debt') S.debtWork(p, p.acc); else S.work(p, p.acc); p.acc = 0; } }
         if (!p.path && !p.inside && p.wander && (p.atWork || p.plan === 'play')) {   // idle about the door, or play in the street
           if (!p.wt || (p.wt -= sdt) <= 0) { p.wt = 2 + rnd() * 5; const r = p.plan === 'play' ? 7 : 3.5; p.wx = p.wander[0] + (rnd() - .5) * 2 * r; p.wz = p.wander[1] + (rnd() - .5) * 2 * r; }
@@ -323,7 +329,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
       body.setMatrixAt(i, o3.matrix); head.setMatrixAt(i, o3.matrix); body.setColorAt(i, col.set(p.color)); head.setColorAt(i, col.set(p.skin));
       if ((p.plan === 'home' && p.lastBuy && p.path) || p.plan === 'shop') { o3.position.set(p.x + ox + Math.cos(p.ry || 0) * .3, p.y + bob + .75, p.z + oz - Math.sin(p.ry || 0) * .3); o3.updateMatrix(); }
       else o3.scale.setScalar(0), o3.updateMatrix();
-      basket.setMatrixAt(i, o3.matrix);
+      basket.setMatrixAt(i, o3.matrix); basket.setColorAt(i, col.set(goodColor(p.carry)));
     }
     for (const m of [body, head, basket]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     // the merchant fleet

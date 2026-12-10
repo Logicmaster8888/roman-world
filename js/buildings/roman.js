@@ -49,6 +49,7 @@ export function domus(p, L) {
   }
   for (let x = -W / 2 + 2; x < W / 2 - 1; x += 3.2) for (const s of [-1, 1]) if (Math.abs(x) > 5 || s < 0) box(g, M.dark, x, s * (D / 2 + .04), .5, .06, .4, h - 1.4);
   if (rnd() < .5) DT.plant(g, -2.2, fz + .4);
+  if (DT.drnd() < .6) DT.lamp(g, -1.5, fz, 2.5);
 }
 
 export function insula(p, L) {
@@ -71,6 +72,8 @@ export function insula(p, L) {
   }
   if (rnd() < .5) box(g, M.awning, -W / 4, D / 2 + 1, W / 3, 2, .15, 2.6);
   if (rnd() < .3) DT.laundry(g, -W / 2 + 1, D / 2 + .35, W / 2 - 1, D / 2 + .35, h - 1.1, .8);
+  if (DT.drnd() < .25) DT.banner(g, W / 2 - 2, D / 2 + .05, h - 1.6, 2.4);
+  if (DT.drnd() < .3) DT.lamp(g, 1.6, D / 2, 2.4);
   if (rnd() < .12) DT.scaffold(g, W / 4, D / 2 + .1, Math.min(6, W / 2), Math.floor(h / 2) * 2);
 }
 
@@ -89,6 +92,9 @@ export function houses(p, L) {
     if (rnd() < .35) box(g, M.stone, x - hw / 2 + 1, fz + .3, 1.3, .45, .45);
     if (rnd() < .3) DT.stack(g, x + hw / 2 - 1, fz + .4, 2);
     if (rnd() < .12) DT.ladder(g, x + hw / 2 - .6, fz + h * .22, h);
+    if (DT.drnd() < .35) DT.lamp(g, x - 1, fz, 2.3);                        // a lamp by the door
+    if (h > 6 && DT.drnd() < .2) DT.banner(g, x + hw / 4, fz, h - .5, 2.2);
+    else if (DT.drnd() < .06) DT.shrine(g, x - hw / 2 + .7, fz);
   }
 }
 

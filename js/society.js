@@ -611,7 +611,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   function buy(p, k, qty, L) {                                       // a person buys goods at a place (or the island market)
     const I = M(L ? L.island : p.hh.home.island), black = L && L.black, price = I.prices[k] * (black ? .7 : L && !L.market ? 1.05 : 1), from = L && (L.stock[k] || 0) > 0 ? L.stock : I.stock;
     I.demand[k] = (I.demand[k] || 0) + qty;
-    const got = Math.min(qty, Math.floor(from[k] || 0)); if (got <= 0) return 0;
+    const got = Math.min(qty, Math.floor(from[k] || 0)); if (got <= 0) return 0; if (!GOODS[k].svc) p.carry = k;   // what they carry home
     const cost = price * got, tax = black ? 0 : cost * .01;
     let need = cost; const fromPurse = Math.min(Math.max(0, p.purse), need); p.purse -= fromPurse; need -= fromPurse; p.hh.savings -= need;   // the rest from the family purse, or on credit
     from[k] -= got;
@@ -624,6 +624,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     const I = M(L.island), price = I.prices[k] * .92, value = price * qty, tax = L.black ? 0 : value * .01, tithe = (L.farm || L.herd) && !L.owner?.city ? value * .1 : 0;
     I.supply[k] = (I.supply[k] || 0) + qty; I.stock[k] = (I.stock[k] || 0) + qty; I.made[k] = (I.made[k] || 0) + qty;
     L.cash += value - tax - tithe; L.earned += value; if (tax) S.earn(I.id, tax, 'sales tax (1%)'); if (tithe) S.earn(I.id, tithe, 'land tax (decuma, a tenth of the harvest)');
+    S.onSell?.(L, k, qty);                                             // trade.js: a porter or a mule carries it to the buyer
   }
   // a service bought on the spot: the price follows how many customers come and how many staff are on duty
   function service(p, L) {
@@ -750,8 +751,8 @@ export function createSociety(W, picks, markers, opts = {}) {
   };
   // shows: games in the arena every afternoon, plays in the theatres later on; every fourth day is a festival (ludi) and work stops early
   S.festival = () => S.day % 4 === 3;
-  S.showOn = L => L.arena ? S.t > .42 && S.t < .8 : /actor/.test(L.trade) ? S.t > .5 && S.t < .84 : false;
-  S.showEnds = L => L.arena ? .8 : .84;
+  S.showOn = L => L.arena ? S.t > .42 && S.t < S.showEnds(L) : /actor/.test(L.trade) ? S.t > .5 && S.t < .84 : false;
+  S.showEnds = L => L.arena ? (S.festival() ? .85 : .8) : .84;
   // where a person goes to buy food: the nearest market, cookshop or food shop on their island
   const near = (p, test) => { let best = null, bd = 1e9; for (const L of S.places) if (L.island === p.hh.home.island && test(L)) { const d = Math.hypot(L.x - p.x, L.z - p.z) * (.7 + rnd() * .6); if (d < bd) { bd = d; best = L; } } return best; };
   S.grocer = p => p.hh.kind === 'raider' ? near(p, L => L.raider && L.black) : near(p, L => (L.market || L.sells.includes('bread')) && (!L.pirate || p.hh.kind === 'pirate') && !L.raider && !L.onsite && !L.black) || S.foodStop(p);
@@ -1485,7 +1486,7 @@ export function createSociety(W, picks, markers, opts = {}) {
       taxPerHead: I.treasury.yesterday.in / Math.max(1, sm.people), reserveDays: I.treasury.coins / Math.max(1, I.treasury.yesterday.out) };
   };
 
-  S.islandOf = islandOf;
+  S.islandOf = islandOf; S.GOODS = GOODS;
   effects();
   say('The treasury is sealed and counted. Day 1 begins.', 'day');
   return S;

@@ -48,6 +48,7 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 | `js/buildings/streets.js` | Street dressing: laundry, ladders, scaffolds, hay carts, signs. |
 | `js/buildings/details.js` | Small kit shared by many buildings: shields (aspis, scutum), helmets, armour stands, weapon racks, the smith's bench, triumphal ship arches. |
 | `js/buildings/myth.js` | Pirate cove, Isle of Witches, shipwreck, Sirens, Charybdis. |
+| `js/buildings/industry.js` | Workplaces for every trade: winery, olive farm, iron, copper and silver mines, smelter, Forge of Vulcan, marble quarry, stonemasons' yard, terrace farms, potters' kilns, glassworks, dye works, salt pans, ropewalk, apiary, bronze foundry, fullery, horse market, the raiders' camp, the frontier fort, the wizards' quarter and the Cretan village of Archanes. |
 | `js/units.js` | Roman and Greek units as data, with how each side's soldiers lived. |
 | `js/army.js` | Training queue, unit spawning and drill, and the instanced figure renderer used by all moving people. |
 | `js/armyui.js` | The training panel. |
@@ -59,6 +60,7 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 | `js/citizens.js` | Moves and draws every citizen on a walking graph, open plots for new buildings, gold labels over heads and houses, and the merchant fleet. |
 | `js/dashboard.js` | The economy panel (overview, prices, jobs, people, forces, planner, events) and the cards for a clicked person or building. |
 | `js/life.js` | People on the streets and in crowds, drilling and marching soldiers, herds, ox carts, moored and sailing ships, the lighthouse fire. |
+| `js/trade.js` | The economy you can see: goods piled by every door, porters and pack mules carrying each sale to the place that buys it, riders taking home a horse they bought. |
 | `js/main.js` | Renderer, sky, light, strategy camera, walk mode, click-to-inspect, labels and HUD. |
 
 ### Adding things
@@ -74,8 +76,11 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 ### The economy and fights
 Sums are kept in asses (1 aureus = 25 denarii = 400 asses). A day lasts 20 minutes at 1×. Prices follow base × (demand ÷ supply) ^ e, with e = 0.35 for staples, 0.55 for Uncommon goods and 0.8 for Rare ones. People buy their needs first and better things only with money to spare, up to the rank their class routinely buys. A fight's kill roll grows by 12% for every point of attack over the target's armour, shield and defence, with facing, ground, charges, fatigue and morale. To try the economy headless, build the world in Node as `tools/audit.mjs` does and call `createCitizens(...)` then `update(dt)` in a loop.
 
+### Who works, who watches
+Every place sells something and buys something (`tradeOf` in `society.js` lists both, and the building card shows them). Where posts stand open and no local can reach them, families arrive by sea and settle on a plot within walking distance, on every island. The crowds at the arena, the theatres, the baths, temples and sights are townsfolk who walked there and paid: the rich sit at the front, the middling above, the poor stand at the top. Every fourth day is a festival; work stops early for the games. Farm villas each work their own ring of fields; when food is dear, a family clears open farmland and starts a farm. Raiders from the camp in the Northern Wilds fall on farms and outlying works; the fort's garrison and the workers fight back, and the legion can storm the camp.
+
 ### Planned
-A street-detail pass, a winery and an olive farm, then the Greek island with the Greek buildings moved there (Atlantis becomes fully Roman), with a Roman and a Greek version of every feature. Craft villages and philosophers. 3D sites for the new mines, smelter and lava forge, fishing grounds, a floating harbour, beach and naval towns, the Titans' island. Then the remaining wonders, walk-mode collisions, and battles between trained units.
+Detail by distance (full models near the camera, simpler ones further off, silhouettes beyond) and a 100 m grid that keeps local supply and demand, plots and danger, then the Greek island with the Greek buildings moved there (Atlantis becomes fully Roman), with a Roman and a Greek version of every feature. Craft villages and philosophers on each island, the Titans' island, the remaining wonders, walk-mode collisions, battles between trained units.
 
 ### Porting later (Unity, Godot, Unreal)
 Every building is built from a handful of primitives in `kit.js`, laid out from plain data in `world.js`. A port can reuse `world.js` and the layout logic, and swap the primitives for prefabs or exported glTF models.

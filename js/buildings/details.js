@@ -4,6 +4,10 @@
 import { THREE, M, rnd, pick, box, cyl, roof, mk, G, marker, PICKS } from '../kit.js';
 const PICK = g => PICKS.push(g);
 
+// a separate, seeded random stream for the small decorations, so adding one never reshuffles the town itself
+let dseed = 0x9e3779b9; export const drnd = () => { dseed = (dseed + 0x6d2b79f5) | 0; let t = dseed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const dpick = a => a[Math.floor(drnd() * a.length)];
+
 const CLOTHS = () => [M.linen, M.cloth, M.awning, M.awning2, M.sky, M.ochre, M.red, M.white];
 
 // A pair of wooden shutters, open or closed, beside a window centred at (x, y) on a facade at z.
@@ -52,6 +56,27 @@ export function bougainvillea(g, x, z, y, w) {
 export function sign(g, x, z, y, mat) {
   box(g, M.iron, x, z + .45, .05, .9, .05, y + .5);
   box(g, mat || pick([M.wood, M.red, M.ochre, M.blue]), x, z + .75, .06, .5, .45, y);
+}
+// A bronze oil lamp hanging from an iron bracket by a door (Pompeii's shops lit their doors this way).
+export function lamp(g, x, z, y) {
+  box(g, M.iron, x, z + .25, .04, .5, .04, y + .45);
+  box(g, M.iron, x, z + .48, .015, .015, .3, y + .15);
+  mk(g, G.sph, M.bronze || M.ochre, x, y + .1, z + .48, .13, .07, .2);
+  mk(g, G.sph, M.ochre, x, y + .19, z + .58, .03, .05, .03);
+}
+// A cloth banner hung down a facade: a guild's colours, or a notice of the games painted on linen.
+export function banner(g, x, z, y, h = 1.8, mat) {
+  box(g, M.wood, x, z + .08, .9, .06, .06, y);
+  box(g, mat || dpick([M.red, M.purple, M.sky, M.ochre, M.awning]), x, z + .06, .75, .03, h, y - h);
+  box(g, M.ochre, x, z + .08, .75, .02, .08, y - h * .35);
+}
+// A street shrine (lararium) painted on a wall at a corner: a niche, a little altar and a lamp.
+export function shrine(g, x, z, y = 1.2) {
+  box(g, M.white2 || M.plaster, x, z + .12, .9, .25, 1.1, y);
+  box(g, M.dark, x, z + .2, .5, .1, .55, y + .3);
+  box(g, M.red, x, z + .26, .9, .02, .12, y + 1.1);
+  box(g, M.stone, x, z + .35, .5, .4, .5, y - .5);
+  mk(g, G.sph, M.ochre, x, y + .02, z + .4, .06, .05, .06);
 }
 // Jars, crates, a pergola or a dovecote on a flat roof (w x d at height y).
 export function rooftop(g, x, z, w, d, y) {

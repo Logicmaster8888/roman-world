@@ -12,6 +12,7 @@ import { createCreatures } from './creatures.js';
 import { createEconomy } from './economy.js';
 import { armyPanel } from './armyui.js';
 import { createCitizens } from './citizens.js';
+import { createTrade } from './trade.js';
 import { dashboard, personCard, buildingCard } from './dashboard.js';
 
 const $ = id => document.getElementById(id);
@@ -200,7 +201,7 @@ function labels() {
 }
 
 // ---------- build the world ----------
-let life = null, army = null, work = null, creatures = null, econ = null, panel = null, citizens = null, dash = null;
+let life = null, army = null, work = null, creatures = null, econ = null, panel = null, citizens = null, dash = null, trade = null;
 // clicking a training ground opens the training panel on that side
 const GROUNDS = { 'Campus Martius': 'rome', 'Legion camp': 'rome', 'Gymnasium': 'greece', 'Naval harbour': 'greece' };
 async function build() {
@@ -233,6 +234,7 @@ async function build() {
   status('Settling the families into their homes…'); await tick();
   citizens = createCitizens(scene, WORLD, H, ground, picks, markers, trees);
   econ = createEconomy(scene, WORLD, ground, markers, citizens.S);
+  trade = createTrade(scene, WORLD, ground, citizens);
   makeUI(); select();
   const S = citizens.S;
   panel = armyPanel(army, { flyTo, goTo: name => { const P = places.find(p => p.name === name); if (P) flyTo(P); }, cost: def => S.fmt(S.trainCost(def)), pay: def => S.payTraining(def), soldier: (u, man) => S.soldier(u, man), power: (def, exp) => S.unitPower(def, exp), recruitXp: () => S.recruitXp('atlantis'), treasury: () => S.fmt(S.treasury('atlantis').coins) });
@@ -242,7 +244,7 @@ async function build() {
   for (const [id, key] of [['pursebtn', 'purses'], ['homebtn', 'homes']]) $(id).addEventListener('click', e => { citizens.show[key] = !citizens.show[key]; e.currentTarget.setAttribute('aria-pressed', String(citizens.show[key])); });
   $('trainbtn').addEventListener('click', () => panel.toggle());
   $('loading').remove();
-  window.__atlantis = { cam, places, army, setMode, walker, flyTo, scene, econ, creatures, work, citizens, S, dash, showPerson,
+  window.__atlantis = { cam, places, army, trade, setMode, walker, flyTo, scene, econ, creatures, work, citizens, S, dash, showPerson,
     find: n => { const p = picks.find(q => q.info.name === n); if (!p) return null; const c = p.box.getCenter(new THREE.Vector3()); return [c.x, c.y, c.z]; },
     look: (n, dist = 60, yaw = .6, pitch = .6) => { const c = window.__atlantis.find(n); if (c) Object.assign(cam, { tx: c[0], tz: c[2], dist, yaw, pitch }); return c; } };   // handy from the browser console
   window.__world = { picks: picks.length, trees: trees.length, markers: markers.length, units: army.units.length, kinds: [...new Set(markers.map(m => m.kind + (m.job ? ':' + m.job : '')))].join(' ') };
@@ -281,7 +283,9 @@ function frame() {
   if (creatures) creatures(dt, time);
   if (citizens) {
     if (follow && mode === 'map') { cam.tx += (follow.x - cam.tx) * Math.min(1, dt * 3); cam.tz += (follow.z - cam.tz) * Math.min(1, dt * 3); goal = null; }
-    citizens.update(dt, time, camera, mode === 'walk' ? walker : { x: cam.tx, z: cam.tz });
+    const fc = mode === 'walk' ? walker : { x: cam.tx, z: cam.tz };
+    citizens.update(dt, time, camera, fc);
+    if (trade) trade.update(dt, time, fc);
   }
   if (econ) { econ(dt, time); if ((hud -= dt) < 0) { hud = 1; treasury(); } }
   if (panel) panel.tick();

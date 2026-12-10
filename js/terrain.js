@@ -118,7 +118,7 @@ export function makeHeight(W) {
       J.forEach(([x, z], i) => { const d = Math.hypot(x - a[0], z - a[1]); if (d < bd) { bd = d; bi = i; } });
       a = J[bi]; jh = J.prof[bi];
     }
-    const p = route([a, ...(r.via || []), r.to]); p.name = r.name; roads.push(p);
+    const p = route([a, ...(r.via || []), r.to]); p.name = r.name; p.walk = r.walk; roads.push(p);
     const g = p.map(([x, z]) => Math.max(base(x, z), .8)), n = g.length;
     p.prof = g.map((v, i) => { let s = 0, c = 0; for (let k = -15; k <= 15; k++) { const j = i + k; if (j >= 0 && j < n) { s += g[j]; c++; } } return s / c; });
     p.prof[0] = jh ?? g[0]; p.prof[n - 1] = g[n - 1];                             // meet the gates (or the parent road) exactly
