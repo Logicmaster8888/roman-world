@@ -76,8 +76,8 @@ function pan(dx, dy) {
   cam.tx -= (c * dx + s * dy) * k; cam.tz -= (-s * dx + c * dy) * k; clampTarget(); goal = null;
 }
 function clampTarget() {
-  const I = WORLD.island, dx = cam.tx - I.x, dz = cam.tz - I.z, d = Math.hypot(dx, dz), m = I.r + 350;
-  if (d > m) { cam.tx = I.x + dx / d * m; cam.tz = I.z + dz / d * m; }
+  const B = WORLD._B; if (!B) return;
+  cam.tx = Math.max(B.x0 - 150, Math.min(B.x1 + 150, cam.tx)); cam.tz = Math.max(B.z0 - 150, Math.min(B.z1 + 150, cam.tz));
 }
 const zoom = f => { cam.dist = Math.max(20, Math.min(1400, cam.dist * f)); goal = null; };
 const rotate = (dx, dy) => {
@@ -154,6 +154,7 @@ function flyTo(P) { if (mode === 'walk') setMode('map'); goal = { tx: P.x, tz: P
 function makeUI() {
   for (const T of WORLD.settlements) places.push({ name: T.name, kind: T.tier, x: T.x, z: T.z, y: T.y, r: T.r, dist: T.tier === 'city' ? 340 : 130, lift: T.tier === 'city' ? 70 : 28 });
   for (const S of WORLD.sites) if (S.label) places.push({ name: S.label, kind: 'landmark', x: S.x, z: S.z, y: S.y, r: S.r, dist: S.r * 3.2 + 40, lift: 26 });
+  for (const S of WORLD.isles || []) places.push({ name: S.name, kind: 'island', x: S.x, z: S.z, y: Math.max(H(S.x, S.z), 0), r: S.wid, dist: S.len * .75, lift: 90 });
   for (const P of places) {
     const b = document.createElement('button'); b.className = 'town';
     const n = document.createElement('b'); n.textContent = P.name; const k = document.createElement('span'); k.textContent = P.kind;

@@ -26,7 +26,7 @@ export function theater(p, L) {
 }
 
 export function amphitheater(p, L) {
-  const g = bld(p, 'Amphitheatre', 'Oval arena for gladiator games and beast hunts, ringed by three storeys of arches.', L.x, L.z);
+  const g = bld(p, 'Amphitheatre', 'Oval arena for gladiator games and beast hunts, ringed by three storeys of arches. Mornings brought the venatio: lions, bears and bulls hunted on the sand by bestiarii with spears. Gladiators fought in the afternoon.', L.x, L.z);
   const A = L.w / 2 - 2, B = (L.d / 2 - 2) * .78, ar = .45, H = 16;
   const at = (k, t) => [Math.cos(t) * A * k, Math.sin(t) * B * k];
   mk(g, G.disc, M.sand, 0, 0, 0, A * ar, .3, B * ar);
@@ -44,6 +44,20 @@ export function amphitheater(p, L) {
     for (const y of [1, 6, 11]) { const a = mk(g, G.box, M.dark, xm, y, zm, Math.hypot(x1 - x0, z1 - z0) * .55, 3.4, .3); a.rotation.y = rot; }
   }
   for (const s of [-1, 1]) { box(g, M.dark, s * (A * ar + .2), 0, .4, 4, 3.4); }                     // gates for the fighters
+  // the hunt: trapdoors where lifts raise beasts from the cages below, rocks and shrubs for cover, a fence before the podium
+  for (const [x, z] of [[.62, 0], [-.62, 0], [0, .62], [0, -.62]]) box(g, M.dark, x * A * ar, z * B * ar, 1.7, 1.7, .06, .3);
+  for (const t of [.8, 2.4, 3.9, 5.5]) { const [x, z] = at(ar * .93, t); mk(g, G.sph, M.mazeStone, x, .3, z, 1.3, .9, 1.1); tree(g, x + 1.4, z, 'oak', .4); }
+  for (let i = 0; i < 48; i++) { const [x, z] = at(ar * .985, i / 48 * Math.PI * 2); box(g, M.wood, x, z, .18, .18, 2.4, .3); }
+  for (const y of [1.4, 2.6]) for (let i = 0; i < 48; i++) {
+    const t0 = i / 48 * Math.PI * 2, t1 = (i + 1) / 48 * Math.PI * 2, [x0, z0] = at(ar * .985, t0), [x1, z1] = at(ar * .985, t1);
+    const r = mk(g, G.box, M.wood, (x0 + x1) / 2, y, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) + .1, .1, .1); r.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+  }
+  // the emperor's box on the north side, under a red canopy
+  const pv = bld(g, 'Imperial box', 'The pulvinar: the best seats, for the emperor, the magistrates and the Vestal Virgins. From here the editor of the games decided whether a beaten gladiator lived or died.', 0, -B * (ar + .07));
+  box(pv, M.marble, 0, 0, 9, 4, 3.2); for (const x of [-4, -1.3, 1.3, 4]) column(pv, x, 1.6, 3.2, 2.6, .2);
+  box(pv, M.awning, 0, 0, 9.6, 4.6, .2, 5.9); box(pv, M.gold, 0, 1.9, 2.4, .3, .9, 3.2);
+  // masts round the top of the wall that held the velarium, the great sun awning worked by sailors
+  for (let i = 0; i < 32; i++) { const [x, z] = at(1.005, i / 32 * Math.PI * 2); box(g, M.wood, x, z, .3, .3, 6, H); }
   marker(g, 0, 0, { kind: 'arena', a: A * ar, b: B * ar, A, B, ar }, .3);
 }
 

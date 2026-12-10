@@ -2,7 +2,7 @@
 import { THREE, M, rnd, pick, ROOFS, box, cyl, roof, column, colonnade, steps, bld, lot, tree, mk, G, marker } from '../kit.js';
 import { courtRing } from './roman.js';
 import { statue } from './greek.js';
-import { field, slope, inSettlement } from '../terrain.js';
+import { field, farms, slope, inSettlement } from '../terrain.js';
 
 export function villa(p, L, S) {
   const g = bld(p, 'Farm villa', 'Villa rustica: the owner\'s house, a barn, a wine press and a threshing floor.', 0, 0, S.ry || 0);
@@ -35,7 +35,7 @@ export function armyCamp(p, L, S) {
 
 // The Labyrinth of the Minotaur: a walled maze generated from a seed, with the beast's hall at its heart.
 export function labyrinth(p, L, S) {
-  const g = bld(p, 'Labyrinth of the Minotaur', 'A maze of high stone walls. At its heart waits the bull-headed Minotaur. Few who enter come out.', 0, 0, S.ry || 0);
+  const g = bld(p, 'Labyrinth of the Minotaur', 'Daedalus built this maze for King Minos of Crete, near his palace at Knossos, to hold the Minotaur: half man, half bull. Every nine years Athens sent seven youths and seven maidens in. Theseus killed the beast and found his way out with Ariadne\'s thread. The name may come from labrys, the double axe carved on the palace walls.', 0, 0, S.ry || 0);
   const n = S.cells || 23, c = 4, half = n * c / 2, wallH = 4.5, mat = M.mazeStone;
   // recursive-backtracker maze
   const seen = Array.from({ length: n }, () => Array(n).fill(false)), right = Array.from({ length: n }, () => Array(n).fill(true)), down = Array.from({ length: n }, () => Array(n).fill(true));
@@ -62,7 +62,7 @@ export function labyrinth(p, L, S) {
   box(g, mat, -half, (-half + Z(mid)) / 2, 1.2, Z(mid) + half, wallH + 1); box(g, mat, -half, (Z(mid + 1) + half) / 2, 1.2, half - Z(mid + 1), wallH + 1);
   for (const s of [-1, 1]) box(g, mat, -half - 3, ez + s * 3.2, 6, 1.6, 8);           // entrance pylons
   box(g, mat, -half - 3, ez, 6, 8, 1.6, 8);
-  const h = bld(g, 'The Minotaur', 'Half man, half bull. Theseus came here with a ball of thread.', X(mid) + c / 2, Z(mid) + c / 2);
+  const h = bld(g, 'The Minotaur', 'The Minotaur, son of Queen Pasiphae and a white bull from the sea. Theseus came here with a ball of thread.', X(mid) + c / 2, Z(mid) + c / 2);
   box(h, M.stone, 0, 0, 4, 4, 1.2);
   mk(h, G.col, M.bronze, -.6, 1.2, 0, .35, 2.4, .35); mk(h, G.col, M.bronze, .6, 1.2, 0, .35, 2.4, .35);
   mk(h, G.col, M.bronze, 0, 3.4, 0, 1, 2.6, .7); mk(h, G.sph, M.bronze, 0, 6.6, .2, .8, .9, 1.1);
@@ -73,7 +73,7 @@ export function labyrinth(p, L, S) {
 // Crops on the farm-field cells round each settlement: wheat tufts, vine rows, olive groves, haystacks.
 export function crops(scene, H, W, trees) {
   const wheat = [], vines = [], hay = [], clear = (x, z) => !W._roadD || W._roadD(x, z) > 8;
-  for (const T of W.settlements) {
+  for (const T of farms(W)) {
     const range = T.r + (T.farmland || 200), nx = Math.ceil(range / 38) + 1, nz = Math.ceil(range / 52) + 1;
     for (let cx = -nx; cx < nx; cx++) for (let cz = -nz; cz < nz; cz++) {
       const x0 = T.x + cx * 38, z0 = T.z + cz * 52, mx = x0 + 19, mz = z0 + 26, f = field(W, mx, mz);

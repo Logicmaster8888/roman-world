@@ -3,6 +3,8 @@
 //   work      { job: smith | striker | bellows | grind | wright | logger | sawyer | carry | gut | mend | stir | sell | angler | master }
 //   boat      a small boat moored or drawn up on a beach        fishboats { n, r }: boats that row out and cast nets
 //   hunt      { r }: hunters, hounds and a deer herd            theatre   { rows, a0, a1, stage }: audience, actors, chorus
+//   bulls     { len }: a bull charging up and down a court while acrobats vault over it (Knossos)
+//   arena     { a, b }: the beast hunt (venatio) round the amphitheatre's sand: lions, a bear, a bull and their hunters
 import { rnd, pick } from './kit.js';
 import { Figures, drawMan, mkFig } from './army.js';
 import { LOOKS } from './units.js';
@@ -17,12 +19,17 @@ const LK = {
   archer: { tunic: 0x5f6e3c, helmet: 'cap', capColor: 0x3f4a2a, bow: true, quiver: true },
   master: { tunic: 0x2d4f7a, cloak: 0x9c3324, staff: true, helmet: 'cap', capColor: 0x2a2420 },
   actor: { tunic: [0xd8a940, 0x9c3324, 0x2d4f7a, 0xf6f3ec] },
+  leaper: { tunic: [0xd8a940, 0x2d4f7a, 0xa3301f] },
+  bestiarius: { tunic: [0xa3322a, 0xd8c9a0], helmet: 'cap', capColor: 0x8a6a42, spear: 2.4, shield: 'small', shieldColor: 0x7a5a32 },
 };
 const JOB_LOOK = { smith: 'smith', striker: 'smith', grind: 'smith', gut: 'fisher', mend: 'fisher', stir: 'fisher', sell: 'fisher', angler: 'fisher', master: 'master' };
 // four-legged animals from boxes: s = size, by = belly height, leg = leg length
 const BEAST = {
   deer: { s: .85, body: [.4, .48, 1.25], by: .95, neck: [.16, .62, .22], head: [.17, .2, .42], leg: .95, tail: 0xf0ece0 },
   dog: { s: .6, body: [.34, .38, 1.05], by: .7, neck: [.17, .32, .2], head: [.2, .2, .42], leg: .7, tail: null },
+  bull: { s: 1.3, body: [.7, .66, 1.55], by: .78, neck: [.46, .42, .34], head: [.36, .34, .5], leg: .8, tail: null },
+  lion: { s: 1.05, body: [.48, .5, 1.35], by: .7, neck: [.5, .55, .4], head: [.34, .34, .42], leg: .72, tail: null, mane: 0x7a4a20 },
+  bear: { s: 1.15, body: [.66, .72, 1.25], by: .55, neck: [.44, .42, .32], head: [.36, .34, .44], leg: .58, tail: null },
 };
 function drawBeast(F, B, c, x, y, z, ry, ph, amp, antlers) {
   const s = B.s, by = B.by * s, bh = B.body[1] * s, bl = B.body[2] * s, bob = Math.abs(Math.sin(ph)) * amp * .12;
@@ -31,7 +38,9 @@ function drawBeast(F, B, c, x, y, z, ry, ph, amp, antlers) {
   F.put('box', c, x, y + bob, z, ry, 0, ny, nz, B.neck[0] * s, B.neck[1] * s, B.neck[2] * s, .45);
   const hy = ny + B.neck[1] * s * .85, hz = nz + B.neck[1] * s * .42;
   F.put('box', c, x, y + bob, z, ry, 0, hy, hz + B.head[2] * s * .2, B.head[0] * s, B.head[1] * s, B.head[2] * s, .25);
-  if (antlers) for (const sd of [-1, 1]) F.put('pole', 0xd8c8a8, x, y + bob, z, ry, sd * .06, hy + B.head[1] * s, hz, 1.3, .55, 1.3, -.3, sd * .55);
+  if (B.mane) F.put('box', B.mane, x, y + bob, z, ry, 0, ny - .05, nz - .05, B.neck[0] * s * 1.25, B.neck[1] * s * 1.15, B.neck[2] * s * 1.3, .3);
+  if (antlers === 'horns') for (const sd of [-1, 1]) F.put('pole', 0xe8e0cc, x, y + bob, z, ry, sd * .14, hy + B.head[1] * s * .8, hz + .1, 2.2, .5, 2.2, .7, sd * 1.05);
+  else if (antlers) for (const sd of [-1, 1]) F.put('pole', 0xd8c8a8, x, y + bob, z, ry, sd * .06, hy + B.head[1] * s, hz, 1.3, .55, 1.3, -.3, sd * .55);
   if (B.tail) F.put('box', B.tail, x, y + bob, z, ry, 0, by + bh * .5, -bl / 2, .1, .14, .08, -.6);
   else F.put('pole', c, x, y + bob, z, ry, 0, by + bh * .8, -bl / 2, 2, .4, 2, -.9);
   const lx = B.body[0] * s * .32, lz = bl * .38;
@@ -103,6 +112,53 @@ export function createWork(scene, W, ground, markers, H = ground) {
     for (let i = 0; i < 12; i++) T.chorus.push({ f: mkFig(LK.actor), a: i / 12 * Math.PI * 2 });
     return T;
   });
+
+  // ---- bull-leaping: the bull charges the length of the court; as it passes, an acrobat vaults its back ----
+  const rings = markers.filter(m => m.kind === 'bulls').map(m => {
+    const men = [0, 1, 2].map(i => { const f = mkFig(LK.leaper); f.skin = i === 1 ? 0x9c5a3a : 0xf0e4d4; return { f, x: 0, z: 0 }; });
+    return { m, s: -m.len, dir: 1, rest: 1, ph: 0, leap: -1, men };
+  });
+  // ---- venatio: beasts lope round the arena, now and then charging; each has a hunter who backs away, dodges and thrusts ----
+  const venat = markers.filter(m => m.kind === 'arena').map(m => ({ m, pairs: [
+    ['lion', 0xc8964a, 0], ['lion', 0xb98a44, 1.6], ['bear', 0x4a3324, 3.2], ['bull', 0x3a2a20, 4.7],
+  ].map(([k, c, th], i) => ({ B: BEAST[k], k, c, th, w: (i % 2 ? -1 : 1) * (k === 'bear' ? .2 : .26), ph: rnd() * 6, cyc: rnd() * 8, f: mkFig(LK.bestiarius), dodge: 0 })) }));
+  function updateVenatio(V, dt, time) {
+    const m = V.m, P = (th, rf) => [m.x + Math.cos(th) * m.a * rf, m.z + Math.sin(th) * m.b * rf];
+    for (const b of V.pairs) {
+      b.cyc = (b.cyc + dt) % 8;
+      const charge = b.cyc > 6 ? Math.sin((b.cyc - 6) / 2 * Math.PI) : 0, sg = Math.sign(b.w);
+      b.th += b.w * dt * (1 + charge * 1.6); b.ph += dt * (7 + charge * 7);
+      const [x, z] = P(b.th, .8), ry = Math.atan2(-Math.sin(b.th) * m.a * sg, Math.cos(b.th) * m.b * sg);
+      drawBeast(F, b.B, b.c, x, m.y, z, ry, b.ph, .55 + charge * .3, b.k === 'bull' ? 'horns' : false);
+      // the hunter keeps ahead of his beast; when it charges and closes, he steps inside its path and thrusts
+      const gap = .42 - charge * .3, close = charge > .6;
+      b.dodge += ((close ? 1 : 0) - b.dodge) * Math.min(1, dt * 4);
+      const [hx, hz] = P(b.th + sg * gap, .8 - b.dodge * .2);
+      drawMan(F, LK.bestiarius, b.f, hx, m.y, hz, Math.atan2(x - hx, z - hz), { spear: close ? 'level' : 'up', bob: Math.abs(Math.sin(time * 6 + b.ph)) * .06 });
+    }
+  }
+
+  function updateBulls(R, dt, time) {
+    const m = R.m, L = m.len, sp = 7;
+    if (R.rest > 0) { R.rest -= dt; if (R.rest <= 0) { R.dir *= -1; R.leap = -1; } }
+    else { R.s += R.dir * sp * dt; if (Math.abs(R.s) >= L) { R.s = Math.sign(R.s) * L; R.rest = 3; } }
+    const moving = R.rest <= 0;
+    R.ph += dt * (moving ? 13 : 2);
+    const [bx, bz] = at(m, 0, R.s), bry = (m.ry || 0) + (R.dir > 0 ? 0 : Math.PI) + (moving ? 0 : Math.sin(time * 1.5) * .3);
+    drawBeast(F, BEAST.bull, 0x4a3426, bx, m.y, bz, bry, R.ph, moving ? .75 : .15, 'horns');
+    // the leaper waits mid-court facing the bull, grabs the horns as it arrives and goes over its back
+    const head = R.s + R.dir * 1.4;
+    if (moving && R.leap < 0 && R.dir * (0 - head) < 1.2 && R.dir * (0 - head) > 0) R.leap = 0;
+    let ly = 0, lz = 0;
+    if (R.leap >= 0 && R.leap < 1) { R.leap += dt / .95; const t = Math.min(1, R.leap); ly = Math.sin(t * Math.PI) * 3.1; lz = R.dir * t * 1.6; }
+    else if (R.leap >= 1) lz = R.dir * 1.6 * Math.max(0, 1 - (R.rest > 0 ? 3 - R.rest : 0) / 3);
+    const face = (m.ry || 0) + (R.dir > 0 ? Math.PI : 0);
+    const [x0, z0] = at(m, 0, lz);
+    drawMan(F, LK.leaper, R.men[0].f, x0, m.y + ly, z0, face + (ly > .3 ? Math.PI * 2 * Math.min(1, R.leap) : 0), { spear: 'none', bob: ly > .3 ? 0 : Math.abs(Math.sin(time * 4)) * .05 });
+    // a catcher waits behind the bull, a third acrobat taunts it from the side
+    const [x1, z1] = at(m, 1.6, R.dir * 6); drawMan(F, LK.leaper, R.men[1].f, x1, m.y, z1, face, { spear: 'none', bob: Math.abs(Math.sin(time * 3)) * .05 });
+    const [x2, z2] = at(m, -3.5, R.s * .5); drawMan(F, LK.leaper, R.men[2].f, x2, m.y, z2, Math.atan2(bx - x2, bz - z2), { spear: 'none', bob: Math.abs(Math.sin(time * 5)) * .08 });
+  }
 
   function hammer(j, time, per, len, head, hc, sparks) {
     const c = ((j.t + j.ph) / per) % 1, a = stroke(c);
@@ -248,6 +304,8 @@ export function createWork(scene, W, ground, markers, H = ground) {
     for (const b of fleets) updateFleet(b, dt, time);
     for (const hu of hunts) updateHunt(hu, dt, time);
     for (const T of theatres) updateTheatre(T, time);
+    for (const R of rings) updateBulls(R, dt, time);
+    for (const V of venat) updateVenatio(V, dt, time);
     for (let i = bits.length - 1; i >= 0; i--) {
       const s = bits[i]; s.t += dt; if (s.t > .6) { bits.splice(i, 1); continue; }
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 9.8 * dt;

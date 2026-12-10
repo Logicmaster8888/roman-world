@@ -11,7 +11,8 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 **Greek quarter:** the Acropolis (Parthenon, Erechtheion with its caryatid porch, Propylaia, Athena Nike, Athena Promachos), a large library, the agora with the Temple of Hephaestus and the Stoa of Attalos, a Greek theatre, and Greek houses and workshops.
 **Roman quarter:** forum, basilica, baths, macellum, Trajan's Market, the Temple of Bacchus, a blacksmith, Roman houses and insulae.
 **Harbour:** a bazaar, warehouses, a shipyard with its market and a ship master, a round naval harbour, and a lighthouse on its own islet.
-**Countryside:** the Theatre of Epidaurus, the Theatre of Marcellus, Hadrian's Villa with the Maritime Theater, the Arch of Constantine on the road to the Campus Martius, an amphitheatre with gladiators, a legion camp, an aqueduct, farm villas, a fishing cove, a logging camp, a hunting lodge, a village, and the Labyrinth of the Minotaur in the far west.
+**Crete**, across the strait to the south: the Palace of Knossos (central court with bull-leaping, Throne Room, Grand Staircase, West Magazines, frescoes), the harbour town of Amnisos, and the Labyrinth of the Minotaur. Ships sail between Atlantis and Amnisos.
+**Countryside:** the Theatre of Epidaurus, the Theatre of Marcellus, Hadrian's Villa with the Maritime Theater, the Arch of Constantine on the road to the Campus Martius, an amphitheatre with gladiators and beast hunts, a legion camp, an aqueduct, farm villas, a fishing cove, a logging camp, a hunting lodge and a village, all linked by roads.
 
 ## Controls
 - **Map:** drag to move, right-drag or Shift-drag to turn and tilt, wheel to zoom. W A S D move, Q E turn, R F zoom. Click a building to inspect it.
@@ -21,7 +22,7 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 ## How the code is laid out
 | File | What it does |
 |---|---|
-| `js/world.js` | The world as data: island, settlements and their districts, sites, carved basins, aqueducts, roads. Start here to grow the world. |
+| `js/world.js` | The world as data: islands, settlements and their districts, sites, carved basins, aqueducts, roads (with branches), sea lanes. Start here to grow the world. |
 | `js/terrain.js` | Island height field, terraces, ground colours, farm fields, sea, roads, tree instancing. |
 | `js/kit.js` | Materials, primitive helpers (box, roof, column, steps, rail), click registry, markers, and the baker that merges a town into one mesh per material. |
 | `js/textures.js` | Procedural canvas textures: roof tiles, paving, ground, sail. |
@@ -35,6 +36,7 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 | `js/buildings/landmarks.js` | Named monuments: Acropolis and Parthenon, Erechtheion, Temple of Hephaestus, Stoa of Attalos, library, Theatre of Epidaurus, Theatre of Marcellus, Arch of Constantine, Trajan's Market, Temple of Bacchus, Hadrian's Villa. Shared column orders (Doric, Ionic, Corinthian) and a generic Greek temple. |
 | `js/buildings/neighborhood.js` | Greek and Roman neighbourhood buildings (houses, workshops, taverns, shops). |
 | `js/buildings/training.js` | Training grounds (Campus Martius, gymnasium) and the grand entrance to Atlantis. |
+| `js/buildings/minoan.js` | Bronze Age Crete: the Palace of Knossos and the harbour town of Amnisos. Minoan columns, horns of consecration, frescoes. |
 | `js/buildings/trades.js` | Working sites: fishing cove, blacksmith, logging camp, hunting lodge. |
 | `js/units.js` | Roman and Greek units as data, with how each side's soldiers lived. |
 | `js/army.js` | Training queue, unit spawning and drill, and the instanced figure renderer used by all moving people. |

@@ -10,9 +10,10 @@ import * as Nb from './buildings/neighborhood.js';
 import * as Tr from './buildings/training.js';
 import * as Lm from './buildings/landmarks.js';
 import * as Td from './buildings/trades.js';
+import * as Mn from './buildings/minoan.js';
 
 // Every builder a settlement's `special` map (or a site's `type`) can name. Add new building types here.
-export const BUILDERS = { ...R, ...Gk, ...C, ...Hb, ...F, ...Nb, ...Tr, ...Lm, ...Td };
+export const BUILDERS = { ...R, ...Gk, ...C, ...Hb, ...F, ...Nb, ...Tr, ...Lm, ...Td, ...Mn };
 
 // Grid city on terraces stepping down to the sea (east). Blocks are P metres; main roads cross at the forum.
 function city(T, root) {

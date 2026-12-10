@@ -1,6 +1,7 @@
 // life.js: everything that moves — townsfolk, market crowds, soldiers, ox carts, ships and grazing herds.
 import { THREE, M, rnd, pick, mk, G } from './kit.js';
 import { makeShip } from './buildings/harbor.js';
+import { route } from './terrain.js';
 
 const o = new THREE.Object3D(), col = new THREE.Color();
 function inst(scene, geo, mat, n) {
@@ -61,7 +62,17 @@ export function createLife(scene, W, H, ground, markers, roads) {
   const I = W.island;
   for (let k = 0; k < 9; k++) {
     const s = makeShip(rnd() < .6 ? 'merchant' : 'galley'); scene.add(s);
-    movers.push({ g: s, orbit: I.r + 260 + rnd() * 180, a: rnd() * 6.28, w: (rnd() < .5 ? 1 : -1) * (.004 + rnd() * .004), ph: rnd() * 6 });
+    movers.push({ g: s, orbit: I.r + 240 + rnd() * 100, a: rnd() * 6.28, w: (rnd() < .5 ? 1 : -1) * (.004 + rnd() * .004), ph: rnd() * 6 });
+  }
+  // sea lanes between the islands: ships sail one way, rest in port, then sail back
+  for (const lane of W.lanes || []) {
+    const pts = route(lane.pts, 6), acc = [0];
+    for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const L = acc[acc.length - 1];
+    for (let k = 0; k < (lane.ships || 1); k++) {
+      const s = makeShip(k % 2 ? 'galley' : 'merchant'); scene.add(s);
+      movers.push({ g: s, lane: { pts, acc, L }, d: (k + .5) / (lane.ships || 1) * L, dir: k % 2 ? -1 : 1, wait: 0, sp: 7, i: 0, ry: 0, ph: rnd() * 6 });
+    }
   }
   const beacon = markers.find(m => m.kind === 'beacon'); let light = null;
   if (beacon) { light = new THREE.PointLight(0xffa040, 140, 340, 1.3); light.position.set(beacon.x, beacon.y + 1, beacon.z); scene.add(light); }
@@ -129,6 +140,17 @@ export function createLife(scene, W, H, ground, markers, roads) {
     // ships
     for (const m of movers) {
       if (m.moored) { m.g.position.y = Math.sin(time * .8 + m.ph) * .12; m.g.rotation.z = Math.sin(time * .6 + m.ph) * .02; continue; }
+      if (m.lane) {
+        const { pts, acc, L } = m.lane;
+        if (m.wait > 0) m.wait -= dt;
+        else { m.d += m.dir * m.sp * dt; if (m.d >= L || m.d <= 0) { m.d = Math.max(0, Math.min(L, m.d)); m.dir *= -1; m.wait = 14; } }
+        while (m.i < acc.length - 2 && acc[m.i + 1] < m.d) m.i++;
+        while (m.i > 0 && acc[m.i] > m.d) m.i--;
+        const a = pts[m.i], b = pts[m.i + 1], f = (m.d - acc[m.i]) / ((acc[m.i + 1] - acc[m.i]) || 1), x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f;
+        if (m.wait <= 0) m.ry = Math.atan2((b[0] - a[0]) * m.dir, (b[1] - a[1]) * m.dir) - Math.PI / 2;
+        m.g.position.set(x, Math.sin(time + m.ph) * .25, z); m.g.rotation.y = m.ry; m.g.rotation.z = Math.sin(time * .7 + m.ph) * .04;
+        continue;
+      }
       m.a += m.w * dt; const x = I.x + Math.cos(m.a) * m.orbit, z = I.z + Math.sin(m.a) * m.orbit;
       m.g.position.set(x, Math.sin(time + m.ph) * .25, z); m.g.rotation.y = Math.atan2(-Math.sin(m.a) * Math.sign(m.w), Math.cos(m.a) * Math.sign(m.w)) - Math.PI / 2;
       m.g.rotation.z = Math.sin(time * .7 + m.ph) * .04;

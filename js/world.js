@@ -1,9 +1,12 @@
 // world.js: the world as data. To grow the world, add settlements, special districts, sites, roads or aqueducts.
 // Metres; x runs west to east, z runs north to south. The island is round; Atlantis sits on its east coast.
+// Crete lies across the strait to the south, with Knossos, its harbour at Amnisos, and the Labyrinth.
 export const WORLD = {
   seed: 11,
   size: 2200,
   island: { x: -560, z: 0, r: 760 },
+  // Other islands: long, with a spine of peaks [along, height, spread] (White Mountains, Mount Ida, Mount Dikti).
+  isles: [{ id: 'crete', name: 'Crete', x: -350, z: 1420, len: 1400, wid: 400, ry: 0, peaks: [[-520, 150, 110], [-230, 185, 100], [440, 130, 100]] }],
   settlements: [
     {
       id: 'atlantis', name: 'Atlantis', tier: 'city', x: 0, z: 0, r: 172, farmland: 250, walkers: 340,
@@ -44,7 +47,6 @@ export const WORLD = {
     { type: 'armyCamp', label: 'Legion camp', x: -200, z: -300, r: 60 },
     { type: 'campusMartius', label: 'Campus Martius', x: -372, z: -300, r: 80 },
     { type: 'gymnasium', label: 'Gymnasium', x: -172, z: 332, r: 80 },
-    { type: 'labyrinth', label: 'Labyrinth', x: -880, z: -220, r: 52, cells: 23, ry: Math.PI / 2 },
     { type: 'archConstantine', label: 'Arch of Constantine', road: 'Field road', x: -276, z: -300, r: 10, flat: false },
     { type: 'marcellus', label: 'Theatre of Marcellus', x: -290, z: -430, r: 36, ry: Math.PI },
     { type: 'hadrianVilla', label: 'Hadrian\'s Villa', x: -430, z: -520, r: 85 },
@@ -56,6 +58,10 @@ export const WORLD = {
     { type: 'villa', x: -480, z: 410, r: 26, ry: .4 }, { type: 'villa', x: -700, z: 430, r: 26 },
     { type: 'villa', x: -900, z: 250, r: 26, ry: 2 }, { type: 'villa', x: -560, z: -420, r: 26, ry: 1.2 },
     { type: 'villa', x: -760, z: -330, r: 26 },
+    // Crete
+    { type: 'knossos', label: 'Palace of Knossos', x: -290, z: 1400, r: 72, farmland: 170, fields: [4, 2, 4, 1, 4] },
+    { type: 'labyrinth', label: 'Labyrinth', x: -110, z: 1430, r: 52, cells: 23 },
+    { type: 'minoanPort', label: 'Amnisos', x: -390, z: 1250, r: 46, flat: false, ry: Math.PI },
   ],
   // Water channels cut into the land (harbour basins). `to` + `w` adds a channel.
   carves: [{ x: 60, z: -330, r: 52, to: [280, -330], w: 22 }, { x: 214, z: -175, r: 30, to: [214, 175], w: 60 }],
@@ -66,6 +72,17 @@ export const WORLD = {
     { name: 'North road', from: [0, -177], via: [[-80, -246]], to: [-156, -300] },
     { name: 'Field road', from: [-244, -300], to: [-290, -300] },
     { name: 'South road', from: [0, 177], via: [[-30, 256]], to: [-90, 332] },
-    { name: 'Labyrinth road', from: [-424, 330], via: [[-600, 372], [-800, 262], [-925, 60]], to: [-880, -164] },
+    { name: 'Epidaurus road', from: [-424, 330], via: [[-600, 372], [-760, 372]], to: [-860, 380] },
+    // branches, so every landmark in the countryside is on the network
+    { name: 'Arena road', join: 'West road', from: [-322, 205], to: [-286, 182] },
+    { name: 'Naval road', join: 'North road', from: [-20, -196], via: [[-52, -238], [-48, -282]], to: [-28, -300] },
+    { name: 'Tibur road', from: [-200, -362], via: [[-248, -398], [-245, -472], [-300, -486]], to: [-343, -486] },
+    { name: 'Timber road', join: 'Tibur road', from: [-215, -375], to: [-128, -412] },
+    { name: 'Hunters\' track', from: [-517, -520], via: [[-640, -545]], to: [-780, -480] },
+    { name: 'Cove road', from: [-380, 378], via: [[-352, 500]], to: [-338, 614] },
+    { name: 'Knossos road', from: [-390, 1286], via: [[-340, 1306]], to: [-280, 1326] },
+    { name: 'Labyrinth road', from: [-216, 1452], to: [-166, 1430] },
   ],
+  // Sea lanes: ships sail back and forth along these, resting at each end.
+  lanes: [{ name: 'Atlantis to Amnisos', pts: [[285, 20], [330, 10], [440, 300], [380, 850], [0, 1120], [-300, 1165], [-385, 1180]], ships: 2 }],
 };
