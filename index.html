@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Capua: Roman world</title>
-<meta name="claude:search" content="A 3D Roman and Greek world in the browser. Pan, rotate and zoom a strategy-style camera over a walled Roman city with a forum, temples, courtyard houses, baths and a marble Greek quarter, plus a farming village and countryside. Click buildings to learn what they are. Ancient city builder sandbox made with Three.js.">
+<title>Atlantis</title>
+<meta name="claude:search" content="A 3D Greek and Roman island city, Atlantis, in the browser. Fly a strategy camera or walk the streets of a terraced seaside city with the Parthenon, Erechtheion, Stoa of Attalos, a great library, Trajan's Market, the Temple of Bacchus, a harbour with a giant lighthouse, the Theatre of Epidaurus, Hadrian's Villa, the Arch of Constantine and the Labyrinth of the Minotaur. Train Roman legionaries and Greek hoplites, watch gladiators, fishermen, smiths, loggers and hunters at work. Ancient city builder sandbox made with Three.js.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -20,10 +20,11 @@ canvas{display:block;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
 .panel{position:fixed;z-index:3;background:var(--panel);backdrop-filter:blur(10px);border-radius:14px;box-shadow:0 10px 30px rgba(40,30,20,.18);padding:14px 16px}
 h1,h2,.town b,.lbl{font-family:Cinzel,serif;font-weight:700}
-#atlas{top:14px;left:14px;width:230px}
+#atlas{top:14px;left:14px;width:230px;max-height:calc(100vh - 200px);overflow:auto}
 #atlas h1{margin:0 0 2px;font-size:22px;line-height:1.1;color:var(--terra)}
 #atlas p{margin:0 0 10px;font-size:14px;opacity:.8}
-.town{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;margin-top:6px;padding:8px 12px;border:0;border-radius:10px;background:rgba(180,83,46,.1);color:inherit;font:inherit;cursor:pointer;text-align:left}
+#treasury{opacity:1;background:rgba(216,169,64,.14);border:1px solid rgba(216,169,64,.45);border-radius:6px;padding:6px 8px}#treasury b{display:block;color:#8a6414;font-size:14px}#treasury span{display:block;font-size:12px;opacity:.8}
+.town{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;margin-top:6px;padding:8px 12px;border:0;border-radius:10px;background:rgba(180,83,46,.1);color:inherit;font:inherit;cursor:pointer;text-align:left;gap:10px}
 .town:hover{background:rgba(180,83,46,.2)}.town span{font-size:13px;opacity:.7;text-transform:capitalize}
 .town:focus-visible{outline:2px solid var(--terra);outline-offset:2px}
 #info{bottom:14px;left:14px;width:min(340px,calc(100% - 28px))}
@@ -31,23 +32,91 @@ h1,h2,.town b,.lbl{font-family:Cinzel,serif;font-weight:700}
 #info p{margin:0}#info .where{margin-top:6px;font-size:13px;opacity:.65}#info .hint{opacity:.75}
 #help{bottom:14px;right:14px;font-size:14px;display:grid;grid-template-columns:auto auto;gap:4px 12px}
 #help b{font-weight:700;white-space:nowrap}
+.lbl.small{font-size:13px;background:rgba(42,33,27,.55)}
+.walkbtn{width:100%;min-height:44px;margin-top:10px;border:0;border-radius:10px;background:var(--terra);color:#fff6e6;font:700 15px "Alegreya Sans",sans-serif;cursor:pointer}
+.walkbtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+body[data-mode=walk] #help b:nth-child(-n+8),body[data-mode=walk] #help span:nth-child(-n+8){display:none}
 .lbl{position:fixed;left:0;top:0;z-index:2;padding:4px 12px;border-radius:999px;background:rgba(42,33,27,.72);color:#fff6e6;font-size:15px;cursor:pointer;white-space:nowrap}
 #loading{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:linear-gradient(#4f95d6,#d4e6ef 70%,#83a44c 70%)}
 #loading div{background:var(--panel);border-radius:16px;padding:22px 30px;text-align:center}
 #loading h1{margin:0 0 6px;font-size:clamp(30px,6vw,44px);color:var(--terra)}
-@media(max-width:700px){#help{display:none}#atlas{width:auto;right:14px;display:flex;gap:8px;align-items:center;padding:8px 10px}#atlas h1,#atlas p{display:none}.town{margin:0}}
+.walkbtn.alt{background:#3a2f28}.acts{display:flex;gap:6px;margin:6px 0 10px}.acts .walkbtn{margin:0;flex:1;padding:0 6px;font-size:14px}
+#army{top:14px;right:14px;width:360px;max-height:calc(100vh - 200px);overflow:auto;padding:12px 14px}
+#army[hidden]{display:none}
+.ahead{display:flex;justify-content:space-between;align-items:center}.ahead h2{margin:0;font-size:20px;color:var(--terra)}
+.x{width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:inherit;font-size:28px;line-height:1;cursor:pointer}
+.tabs{display:flex;gap:6px;margin:6px 0 10px}
+.tabs button{flex:1;min-height:44px;border:0;border-radius:10px;background:rgba(180,83,46,.1);color:inherit;font:700 15px Cinzel,serif;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--terra);color:#fff6e6}
+.blurb{font-size:14px;margin:0 0 8px;opacity:.85}
+.life{font-size:14px;margin-bottom:6px}.life summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
+.life dl{margin:4px 0 0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px}.life dt{font-weight:700}.life dd{margin:0}
+.unit{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:8px 10px;margin-top:6px;border-radius:10px;background:rgba(255,255,255,.6)}
+.unit b{font-family:Cinzel,serif}.role{font-size:13px;opacity:.75}
+.unit details{grid-column:1/-1;font-size:14px}.unit summary{cursor:pointer;font-size:13px;opacity:.8;min-height:28px;display:flex;align-items:center}.unit details p{margin:2px 0 4px}
+.train{min-height:44px;min-width:76px;border:0;border-radius:10px;background:var(--terra);color:#fff6e6;font:700 15px "Alegreya Sans",sans-serif;cursor:pointer}
+.train:disabled,.mini:disabled{opacity:.45;cursor:default}
+#army h3{font:700 15px Cinzel,serif;margin:14px 0 4px}
+.q{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;font-size:14px;margin-top:6px}
+.bar{grid-column:1/-1;height:6px;border-radius:3px;background:rgba(42,33,27,.12);overflow:hidden}.bar i{display:block;width:0;height:100%;background:var(--gold)}
+.field{display:flex;align-items:center;gap:6px;font-size:14px;margin-top:6px}.field span{flex:1}
+.mini{min-height:44px;padding:0 12px;border:0;border-radius:10px;background:rgba(180,83,46,.12);color:inherit;font:inherit;cursor:pointer}
+.tabs button:focus-visible,.train:focus-visible,.mini:focus-visible,.x:focus-visible{outline:2px solid var(--terra);outline-offset:2px}
+@media(max-width:700px){#army{top:auto;bottom:0;left:0;right:0;width:auto;max-height:58vh;border-radius:14px 14px 0 0}body.army #info{display:none}
+#help{display:none}#atlas{width:auto;right:14px;display:flex;gap:8px;align-items:center;padding:8px 10px;overflow-x:auto}#atlas h1,#atlas p{display:none}#towns{display:flex;gap:8px}.acts{margin:0;flex:none}.town,.walkbtn{margin:0;flex:none;width:auto}}
+
+/* the 100 m squares overlay: its legend sits above the building card */
+#legend{bottom:auto;top:14px;left:258px;width:220px;padding:10px 12px;font-size:13px}#legend[hidden]{display:none}#legend b{display:block;font:700 14px Cinzel,serif;margin-bottom:6px}
+.lgbar{height:12px;border-radius:3px}.lgends{display:flex;justify-content:space-between;margin-top:3px}#legend p{margin:4px 0 0;opacity:.75}
+@media(max-width:700px){#legend{top:auto;bottom:14px;left:auto;right:14px;width:180px}}
+/* economy: panel, tiles, tables, cards, gold labels */
+.tog[aria-pressed=true]{background:var(--gold);color:#2a211b}
+#econ{top:14px;right:14px;width:440px;max-height:calc(100vh - 28px);overflow:auto;padding:12px 14px}
+#econ[hidden]{display:none}body.econ #army{display:none}
+.clock{font-size:14px;margin:2px 0 6px}.speeds{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.speeds .mini[aria-pressed=true]{background:var(--terra);color:#fff6e6}
+.isles button{font-size:13px}.tabs{flex-wrap:wrap}
+#econ{width:480px}#econ .tabs:not(.isles) button{flex:1 0 auto;font-size:13px;padding:0 8px;min-height:40px}.ebody{overflow-x:auto}
+.dt.wide{font-size:12px}.dt.wide td,.dt.wide th{padding:2px 3px}.dt.stats{width:auto}.dt.stats td,.dt.stats th{text-align:center;padding:2px 7px}.item{display:inline-block;margin:2px 4px 2px 0}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:6px 0 8px}
+.tile{background:rgba(255,255,255,.62);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.tile .tl{font-size:12px;opacity:.75}.tile b{font:700 20px Cinzel,serif;line-height:1.1}.tile .ts{font-size:12px;opacity:.8}
+.coins{display:inline-flex;gap:4px;align-items:center;font-weight:700}.coins i{font-style:normal;font-size:13px;padding:1px 6px;border-radius:999px;color:#2a211b}
+.coins .au{background:#e8c25a}.coins .ag{background:#d9dde2}.coins .cu{background:#d39a6a}.tile .coins i{font-size:15px}
+.dt{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 8px}.dt th{text-align:left;font-weight:700;border-bottom:1px solid rgba(42,33,27,.25);padding:3px 4px}.dt td{padding:3px 4px;border-bottom:1px solid rgba(42,33,27,.08);vertical-align:middle}
+.dt.prices td:nth-child(n+5){text-align:right}
+.spark{width:64px;height:18px}.spark polyline{fill:none;stroke:var(--terra);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.up{color:#8a3a1a}.down{color:#2f6a3a}.flat{opacity:.6}
+.ok{color:#2f6a3a;font-weight:700}.warn{color:#8a6414;font-weight:700}.bad{color:#a3322a;font-weight:700}
+.msg{background:rgba(216,169,64,.18);border-radius:8px;padding:6px 8px;font-size:14px}
+.builds{display:flex;flex-wrap:wrap;gap:6px}
+.log{list-style:none;margin:0;padding:0;font-size:13px}.log li{padding:5px 0;border-bottom:1px solid rgba(42,33,27,.08);display:grid;gap:1px}.log .when{font-size:11px;opacity:.65}.log li.click{cursor:pointer}.log li.click:hover{background:rgba(180,83,46,.08)}
+.linkish{border:0;background:none;padding:0;color:var(--terra);font:inherit;text-decoration:underline;cursor:pointer;text-align:left}
+#info{max-height:calc(100vh - 220px);overflow:auto}
+#info .sub{font-size:14px;margin:0 0 6px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 4px;font-size:14px}.kv dt{font-weight:700}.kv dd{margin:0}
+.hpbar{display:inline-block;width:80px;height:8px;border-radius:4px;background:rgba(42,33,27,.15);overflow:hidden;vertical-align:middle}.hpbar i{display:block;height:100%}.hpbar i.ok{background:#4f8a4a}.hpbar i.warn{background:#d8a940}.hpbar i.bad{background:#a3322a}
+.gold{position:fixed;left:0;top:0;z-index:2;padding:1px 7px;border-radius:999px;font:700 12px "Alegreya Sans",sans-serif;pointer-events:none;white-space:nowrap}
+.gold.purse{background:rgba(42,33,27,.78);color:#f4d27a}.gold.house{background:rgba(216,169,64,.92);color:#2a211b;font-size:13px}.gold.house.neg{background:rgba(163,50,42,.9);color:#fff6e6}
+@media(max-width:700px){#econ{top:auto;bottom:0;left:0;right:0;width:auto;max-height:62vh;border-radius:14px 14px 0 0}body.econ #info{display:none}}
 </style>
 </head>
 <body>
-<div id="loading"><div><h1>Capua</h1><span id="load">Loading…</span></div></div>
-<div id="atlas" class="panel"><h1>Provincia</h1><p>Settlements</p><div id="towns"></div></div>
+<div id="loading"><div><h1>Atlantis</h1><span id="load">Loading…</span></div></div>
+<div id="atlas" class="panel"><h1>Atlantis</h1><div class="acts"><button id="walk" class="walkbtn">Walk the streets</button><button id="trainbtn" class="walkbtn alt">Train units</button></div><div class="acts"><button id="econbtn" class="walkbtn alt">Economy</button><button id="pursebtn" class="walkbtn alt tog" aria-pressed="false" title="Show the purse over each person's head">Purses</button><button id="homebtn" class="walkbtn alt tog" aria-pressed="false" title="Show each household's savings over its house">Savings</button></div><div class="acts"><button id="gridbtn" class="walkbtn alt tog" aria-pressed="false" title="Paint the map in 100 m squares: people, food prices, danger, open plots. Press again for the next layer.">Map squares</button></div><p id="treasury" title="Gold, silver and copper: 1 aureus = 25 denarii = 400 asses. The treasury takes taxes, harbour dues, tickets and the mint's new coin, and pays wages, the legion and the games."></p><p>Places</p><div id="towns"></div></div>
+<section id="army" class="panel" hidden aria-label="Train units">
+  <div class="ahead"><h2>Train units</h2><button class="x" aria-label="Close the training panel">×</button></div>
+  <div class="tabs" role="tablist"><button data-f="rome" role="tab">Rome</button><button data-f="greece" role="tab">Greece</button></div>
+  <div class="abody"></div>
+</section>
 <div id="info" class="panel"><p class="hint">Click any building to see what it is.</p></div>
+<div id="legend" class="panel" hidden><b id="lgname"></b><div class="lgbar" id="lgbar"></div><div class="lgends"><span id="lglo"></span><span id="lghi"></span></div><p>Click a square to read it.</p></div>
 <div id="help" class="panel">
   <b>Drag</b><span>Move the map</span>
   <b>Right-drag</b><span>Turn and tilt (or Shift-drag)</span>
   <b>Wheel</b><span>Zoom</span>
   <b>W A S D</b><span>Move, Q E turn, R F zoom</span>
   <b>Click</b><span>Inspect a building</span>
+  <b>Walk mode</b><span>W A S D walk, Shift run, drag to look, Esc to exit</span>
 </div>
 <script>addEventListener('error',e=>{const l=document.getElementById('load');if(l)l.textContent='Could not start: '+(e.message||'a script failed to load');});</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
