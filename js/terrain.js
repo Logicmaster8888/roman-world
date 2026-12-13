@@ -196,6 +196,7 @@ export function occupied(W, x, z) {
 // Which farm field a point is in: { T, cx, cz, f } or null. Each point belongs to at most one farm's field, so fields never overlap.
 export function fieldAt(W, x, z) {
   if (W._roadD && W._roadD(x, z) < ROAD_W / 2 + 5) return null;
+  if (onTrack(W, x, z)) return null;                                     // a dirt track runs here: no crops on it
   for (const b of beachSites(W)) if (Math.hypot(x - b.x, z - b.z) < b.r) return null;
   if (occupied(W, x, z)) return null;
   for (const T of farms(W)) {
@@ -216,6 +217,107 @@ export function wholeField(W, T, cx, cz) {
   return fieldAt(W, T.x + cx * 38 + 19, T.z + cz * 52 + 26).f;
 }
 export const aqueductPath = Q => path(Q.from, Q.to, Q.wob ?? 30, 9, Q.f ?? 1);
+
+// ---- dirt tracks: every farm, villa, workshop, village and new house off the paved roads gets a beaten-earth track ----
+// to the nearest road, or to a track already laid. Each runs straight, on land, clear of other sites; it may cross its own
+// farm's fields (the crops make way) but never another farm's. Laid before the fields are sown, so fields, trees and plots keep off.
+export const TRACK_W = 3;
+const NO_TRACK = new Set(['beach', 'monument', 'boardwalk', 'stairway', 'sirens', 'charybdis', 'shipwreck', 'wildHorses', 'summitAltar', 'springLake', 'pirateCove', 'raidersCamp']);
+function trackGrid(W) {
+  if (!W._trkG) { const B = bounds(W), C = 3, nx = Math.ceil((B.x1 - B.x0) / C) + 2, nz = Math.ceil((B.z1 - B.z0) / C) + 2; W._trkG = { A: new Uint8Array(nx * nz), nx, nz, C, x0: B.x0, z0: B.z0 }; }
+  return W._trkG;
+}
+export function onTrack(W, x, z) {
+  const G = W._trkG; if (!G) return false; const i = Math.floor((x - G.x0) / G.C), j = Math.floor((z - G.z0) / G.C);
+  return i >= 0 && j >= 0 && i < G.nx && j < G.nz && G.A[j * G.nx + i] === 1;
+}
+export function markTrack(W, pts, m = TRACK_W / 2 + 2) {
+  const G = trackGrid(W);
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [ax, az] = pts[k], [bx, bz] = pts[k + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5);
+    for (let t = 0; t <= n; t++) { const x = ax + (bx - ax) * t / n, z = az + (bz - az) * t / n;
+      for (let i = Math.floor((x - m - G.x0) / G.C); i <= Math.floor((x + m - G.x0) / G.C); i++) for (let j = Math.floor((z - m - G.z0) / G.C); j <= Math.floor((z + m - G.z0) / G.C); j++)
+        if (i >= 0 && j >= 0 && i < G.nx && j < G.nz) G.A[j * G.nx + i] = 1; }
+  }
+}
+// the track from ground of half-size r at (x, z) to the road net, or null when it is next to a road already or cannot get through
+export function trackFor(W, H, x, z, r = 4, own = null, pad = 6, block = null) {   // block(x, z): more ground to keep off (new houses: crops, trees, other houses)
+  const cands = [], add = q => cands.push([q[0], q[1], Math.hypot(q[0] - x, q[1] - z)]);
+  for (const R of W._roads || []) R.forEach(add);
+  for (const T of W._tracks || []) T.forEach(add);
+  for (const S of W.sites || []) if (S.type === 'stairway') S.pts.forEach(add);   // the mountain stairs are a way too
+  cands.sort((a, b) => a[2] - b[2]);
+  if (!cands.length || cands[0][2] < r + pad + ROAD_W / 2 + 3) return null;   // a road runs by already
+  const own2 = (px, pz) => Math.max(Math.abs(px - x), Math.abs(pz - z)) < r + pad + 1;
+  // one straight leg: points every 3 m, or null if it hits water or another site; stops early where it meets a road
+  const leg = (ax, az, bx, bz, end) => {
+    const d = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / d, uz = (bz - az) / d, pts = []; let crop = 0, met = false;
+    for (let s = 0; s < d; s += 3) {
+      const px = ax + ux * s, pz = az + uz * s, tail = end && d - s < 12;
+      if (H(px, pz) < 1.2) return null;
+      if (!own2(px, pz) && W._roadD(px, pz) < ROAD_W / 2 + .5) { pts.push([px, pz]); met = true; break; }
+      if (!tail && !own2(px, pz) && (occupied(W, px, pz) || inSettlement(W, px, pz, 4) || (block && block(px, pz)))) return null;
+      const f = fieldAt(W, px, pz); if (f) crop += f.T === own ? 1 : 2.5;   // farm tracks may cross fields: the crops make way
+      pts.push([px, pz]);
+    }
+    return { pts, crop, met };
+  };
+  const edge = (tx, tz) => { const d = Math.hypot(tx - x, tz - z), ux = (tx - x) / d, uz = (tz - z) / d, e = (r + pad) / Math.max(Math.abs(ux), Math.abs(uz)); return [x + ux * e, z + uz * e]; };
+  const tried = []; let best = null;
+  const consider = (cx, cz, via) => {
+    const [sx, sz] = edge(...(via || [cx, cz])); let pts, crop = 0;
+    if (via) { const a = leg(sx, sz, via[0], via[1], false); if (!a) return; if (a.met) { pts = a.pts; crop = a.crop; } else { const b = leg(via[0], via[1], cx, cz, true); if (!b) return; pts = [...a.pts, ...b.pts]; crop = a.crop + b.crop; if (!b.met) pts.push([cx, cz]); } }
+    else { const a = leg(sx, sz, cx, cz, true); if (!a) return; pts = a.pts; crop = a.crop; if (!a.met) pts.push([cx, cz]); }
+    if (pts.length < 2) return;
+    let len = 0; for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+    const cost = len + crop * 3 + (via ? 25 : 0); if (!best || cost < best.cost) best = { pts, cost };
+  };
+  for (const [cx, cz, d] of cands) {
+    if (d > 600 || tried.length > 48) break;
+    if (tried.some(([a, b]) => Math.hypot(a - cx, b - cz) < 16)) continue; tried.push([cx, cz]);
+    consider(cx, cz);
+  }
+  if (!best) for (const [cx, cz] of tried.slice(0, 14)) {                 // nothing straight gets through: try one bend round the obstacle
+    const mx = (x + cx) / 2, mz = (z + cz) / 2, d = Math.hypot(cx - x, cz - z), nx = -(cz - z) / d, nz = (cx - x) / d;
+    for (const k of [40, -40, 80, -80, 130, -130]) consider(cx, cz, [mx + nx * k, mz + nz * k]);
+  }
+  return best ? best.pts : null;
+}
+export function clearTrackTrees(W, trees) { for (let i = trees.length - 1; i >= 0; i--) if (onTrack(W, trees[i].x, trees[i].z)) trees.splice(i, 1); }   // a site's own trees by its gate
+export function layTracks(W, H) {
+  W._tracks = [];
+  const list = [...(W.sites || []).filter(s => s.r > 0 && !s.anchor && !s.road && !s.pts && !NO_TRACK.has(s.type)), ...W.settlements.filter(t => t.tier !== 'city')];
+  const roadPts = (W._roads || []).flatMap(R => R.filter((_, i) => i % 3 === 0));
+  const near = s => Math.min(...roadPts.map(([a, b]) => Math.hypot(a - s.x, b - s.z)));
+  for (const [s] of list.map(s => [s, near(s)]).sort((a, b) => a[1] - b[1])) {     // nearest first, so the far ones can join them
+    const t = trackFor(W, H, s.x, s.z, s.r, s, s.pad ?? 6); if (!t) continue;
+    t.name = `Track to ${s.label || s.name || s.type}`; W._tracks.push(t); markTrack(W, t);
+  }
+  return W._tracks;
+}
+const trackMat = new THREE.MeshLambertMaterial({ color: 0x9c7d58, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+// a ribbon of beaten earth laid on the ground, a little above it so the coarser far ground does not swallow it
+export function trackGeo(H, pts, w = TRACK_W) {
+  const P = [], dense = [];
+  for (let k = 0; k < pts.length - 1; k++) { const [ax, az] = pts[k], [bx, bz] = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5)); for (let t = 0; t < n; t++) dense.push([ax + (bx - ax) * t / n, az + (bz - az) * t / n]); }
+  dense.push(pts[pts.length - 1]);
+  const rows = dense.map((q, i) => { const a = dense[Math.max(0, i - 1)], b = dense[Math.min(dense.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return { x: q[0], z: q[1], nx: -dz / l, nz: dx / l }; });
+  const at = (r, o) => { const x = r.x + r.nx * o, z = r.z + r.nz * o; return [x, H(x, z) + .14, z]; };
+  for (let i = 0; i < rows.length - 1; i++) { const a = rows[i], b = rows[i + 1]; P.push(...at(a, -w / 2), ...at(a, w / 2), ...at(b, -w / 2), ...at(a, w / 2), ...at(b, w / 2), ...at(b, -w / 2)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+  for (let i = 0; i < g.attributes.normal.count; i++) if (g.attributes.normal.getY(i) < 0) g.attributes.normal.setXYZ(i, -g.attributes.normal.getX(i), -g.attributes.normal.getY(i), -g.attributes.normal.getZ(i));
+  return g;
+}
+export function buildTracks(scene, H, W, merge) {                        // merge: kit.js mergeGeos, so all the tracks are one draw
+  if (!W._tracks?.length) return null;
+  const m = merge(trackMat, W._tracks.map(t => trackGeo(H, t))); m.castShadow = false; m.receiveShadow = true; scene.add(m); return m;
+}
+// the tracks to houses built later: one merged mesh, rebuilt when a track is added (old: the mesh it replaces)
+export function buildTrackSet(scene, H, tracks, merge, old) {
+  if (old) { scene.remove(old); old.geometry.dispose(); }
+  if (!tracks.length) return null;
+  const m = merge(trackMat, tracks.map(t => trackGeo(H, t))); m.castShadow = false; m.receiveShadow = true; scene.add(m); return m;
+}
 export const inSettlement = (W, x, z, pad = 0) => [...W.settlements, ...(W.sites || [])].some(T => Math.max(Math.abs(x - T.x), Math.abs(z - T.z)) < T.r + pad);
 
 // The ground is sampled once on a 5 m grid, then cut into 200 m tiles. Each tile has four meshes (5, 10, 20 and 40 m
@@ -333,7 +435,7 @@ export function scatterTrees(H, W, trees, roads) {
   const onPath = (x, z) => paths.some(s => s.pts.some((q, i) => i > 0 && segD(x, z, s.pts[i - 1], q) < 8));
   for (let i = 0; i < n; i++) {
     const x = B.x0 + 20 + rnd() * (B.x1 - B.x0 - 40), z = B.z0 + 20 + rnd() * (B.z1 - B.z0 - 40), h = H(x, z);
-    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || occupied(W, x, z) || field(W, x, z) || slope(H, x, z) > .8 || W._roadD(x, z) < 9 || onPath(x, z)) continue;
+    if (h < 2.5 || h > 150 || inSettlement(W, x, z, 12) || occupied(W, x, z) || field(W, x, z) || slope(H, x, z) > .8 || W._roadD(x, z) < 9 || onPath(x, z) || onTrack(W, x, z)) continue;
     const forest = fbm(x * .008 + 7, z * .008) > .55;
     if (!forest && rnd() > .12) continue;
     trees.push({ x, z, y: h, type: forest ? (rnd() < .6 ? 'pine' : 'oak') : (rnd() < .5 ? 'cypress' : 'olive'), s: .8 + rnd() * .6 });
@@ -343,7 +445,7 @@ export function scatterTrees(H, W, trees, roads) {
     for (const s of [-1, 1]) {
       if (rnd() < .45) continue;
       const tx = x + (-(z2 - z) / l) * 8 * s, tz = z + ((x2 - x) / l) * 8 * s;
-      if (!inSettlement(W, tx, tz, 8) && !occupied(W, tx, tz) && !field(W, tx, tz) && W._roadD(tx, tz) > 6 && H(tx, tz) > 1.5) trees.push({ x: tx, z: tz, y: H(tx, tz), type: 'cypress', s: .9 + rnd() * .4 });
+      if (!inSettlement(W, tx, tz, 8) && !occupied(W, tx, tz) && !field(W, tx, tz) && W._roadD(tx, tz) > 6 && H(tx, tz) > 1.5 && !onTrack(W, tx, tz)) trees.push({ x: tx, z: tz, y: H(tx, tz), type: 'cypress', s: .9 + rnd() * .4 });
     }
   }
 }

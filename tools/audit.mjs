@@ -16,6 +16,7 @@ const { crops } = await import('../js/buildings/farm.js');
 
 seed(W.seed);
 const H = T.makeHeight(W);
+T.layTracks(W, H);
 const scene = new THREE.Scene(), trees = [], markers = [], picks = [];
 // every solid piece (wall, pier, column, stack) with its box, so trees and crops can be tested against the stone itself
 const solids = [], SG = 20, sgrid = new Map(), bx = new THREE.Box3();
@@ -33,6 +34,7 @@ for (const A of W.aqueducts) { const S = W.settlements[0], end = S.y + T.terrace
 const nTrees = trees.length;
 const planted = crops(scene, H, W, trees);
 T.scatterTrees(H, W, trees, W._roads);
+T.clearTrackTrees(W, trees);
 
 // Pairs that may overlap because it makes sense: a building and the things that belong to it.
 const OK = [/gate|arch|entrance|bridge|stairs|steps|wall tower|city wall|aqueduct|castellum|harbour|quay|road|statue|monument|column|herm|altar|fountain|well|boardwalk|beach|mole|pier|crane/i];
@@ -124,4 +126,21 @@ for (let i = 0; i < sites.length; i++) for (let j = i + 1; j < sites.length; j++
   if (gap < 0) siteClash.push(`${a.label || a.name || a.type} x ${b.label || b.name || b.type}: ${(-gap).toFixed(1)} m`);
 }
 report('Sites on the same ground', siteClash);
+
+// 6. dirt tracks: not through buildings, not into the sea, no crops or trees left standing on them
+const trackHits = [];
+for (const R of W._tracks || []) {
+  let wet = 0; const hit = new Set();
+  for (let i = 0; i < R.length - 1; i++) { const [ax, az] = R[i], [bx, bz] = R[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.5);
+    for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; if (H(x, z) < 1) wet++;
+      for (const b of bldgs) if (!okName(b.name) && b.town !== R.name.replace('Track to ', '') && inside(b, x, z, -T.TRACK_W / 2)) hit.add(`${b.name} (${b.town})`); } }   // it may reach into the place it serves
+  if (wet) trackHits.push(`${R.name}: ${wet} points in the water`); for (const h of hit) trackHits.push(`${R.name} through ${h}`);
+}
+const segD = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+const onT = (x, z, m) => (W._tracks || []).some(R => R.some((q, i) => i > 0 && Math.abs(q[0] - x) < 60 && Math.abs(q[1] - z) < 60 && segD(x, z, R[i - 1], q) < m));
+let onTrackCrops = 0, onTrackTrees = 0;
+for (const [x, z] of [...planted.wheat, ...planted.vines]) if (T.onTrack(W, x, z) && onT(x, z, T.TRACK_W / 2 + .3)) onTrackCrops++;
+for (const t of trees) if (onT(t.x, t.z, T.TRACK_W / 2 + 1)) onTrackTrees++;
+if (onTrackCrops) trackHits.push(`${onTrackCrops} crop plants on tracks`); if (onTrackTrees) trackHits.push(`${onTrackTrees} trees on tracks`);
+report(`Dirt tracks (${(W._tracks || []).length} laid) through buildings, water, crops or trees`, trackHits);
 console.log(`\n${picks.length} buildings, ${trees.length} trees, ${planted.wheat.length} wheat, ${planted.vines.length} vines, ${markers.length} markers`);

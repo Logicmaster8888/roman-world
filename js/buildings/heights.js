@@ -105,16 +105,21 @@ function grounder(S) {
 // with parapets, landings every 40 m with a herm or a bench, and pilgrims climbing and coming down.
 export function stairway(p, L, S) {
   const H = S._H, pts = route(S.pts, .5);
-  const g = bld(p, 'Mountain stairs', 'The sacred way to the Altar of Zeus: more than five hundred stone steps cut into the mountainside, with landings to rest at and herms of Hermes, god of travellers, to watch over the climb. Pilgrims came up at dawn with offerings.', -S.x, -S.z);
+  const g = bld(p, 'Mountain stairs', 'The sacred way to the Altar of Zeus: about half a kilometre of stone steps that zigzag up the mountainside at an easy one-in-three, with wide landings at every turn to rest at, and herms of Hermes, god of travellers, to watch over the climb. Pilgrims came up at dawn with offerings.', -S.x, -S.z);
   g.position.y = -S.y;
   let run = 0;
+  const head = i => { i = Math.max(0, Math.min(pts.length - 2, i)); const a = pts[i], b = pts[i + 1]; return Math.atan2(b[0] - a[0], b[1] - a[1]); };
+  const bend = i => Math.abs(((head(i + 8) - head(i - 8)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);   // turn across 8 m
   for (let i = 0; i < pts.length - 1; i++) {
     const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz), a = Math.atan2(dx, dz), nx = -dz / l, nz = dx / l;
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = Math.max(H(cx - nx * 2, cz - nz * 2), H(cx + nx * 2, cz + nz * 2), H(cx, cz)) + .3;
+    const turn = bend(i) > 1.1, half = turn ? 3.5 : 2, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const hs = [H(cx - nx * half, cz - nz * half), H(cx + nx * half, cz + nz * half), H(cx, cz)], y = Math.max(...hs) + .3;
     run += l;
-    const landing = run % 40 < .5 && i > 20 && i < pts.length - 20;
-    mk(g, G.box, M.stone, cx, y - 2.2, cz, landing ? 7 : 4, 2.2, l + .04, a);
-    if (i % 4 === 0) for (const s of [-1, 1]) mk(g, G.box, M.wall, cx + nx * s * 2.2, y - .6, cz + nz * s * 2.2, .45, 1.3, 2.1, a);
+    const landing = !turn && run % 40 < .5 && i > 20 && i < pts.length - 20;
+    // the stone bed runs down to the ground on the low side, so steps cut across the slope sit on a retaining wall
+    const deep = Math.max(2.2, y - Math.min(...hs) + 1);
+    mk(g, G.box, M.stone, cx, y - deep, cz, landing || turn ? 7 : 4, deep, l + .04, a);
+    if (i % 4 === 0 && !turn) for (const s of [-1, 1]) mk(g, G.box, M.wall, cx + nx * s * 2.2, y - .6, cz + nz * s * 2.2, .45, 1.3, 2.1, a);
     if (landing) {
       const s = (Math.floor(run / 40) % 2) ? 1 : -1, hx = cx + nx * s * 3, hz = cz + nz * s * 3;
       if (s > 0) { box(g, M.marble, hx, hz, .5, .5, 1.6, y); mk(g, G.sph, M.marble, hx, y + 1.85, hz, .24, .28, .24); }

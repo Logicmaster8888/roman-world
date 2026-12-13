@@ -3,6 +3,7 @@
 import { GOODS, fmt, coins, STATUS, WEAPONS, ARMOUR, worth, DAY, itemName, CREATURES, tradeOf } from './society.js';
 import { RANKS, MAXRANK, ARCH, COUNTER, DIFFICULTY, CLASSES, SHIP_CLASSES, BODY, ITEM, itemStats, payGrade, xpRank, POWER } from './stats.js';
 import { UNITS } from './units.js';
+import { playerCard, ownerCard, plotCard } from './owner.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const pct = x => `${Math.round(x * 100)}%`;
@@ -196,6 +197,7 @@ export function personCard(S, p, { follow } = {}) {
   if (p.tag && p.kind === 'adult') kv('Pay grade', p.gladiator ? 'prize money: 2 aurei a win in the arena' : p.hero ? 'trade profits' : payGrade(p.tag));
   if (p.ship) kv('Ship', `${p.ship.name} (${SHIP_CLASSES[p.ship.cls].name.toLowerCase()}), ${p.ship.crew} crew, at ${p.ship.at === 'mainland' ? 'the mainland' : S.islands[p.ship.at]?.name}; hold: ${Object.entries(p.ship.cargo).map(([k, q]) => `${Math.round(q)} ${GOODS[k].name.toLowerCase()}`).join(', ') || 'empty'}; profit so far ${fmt(p.ship.profit)}`);
   f.append(dl);
+  if (p.player) f.append(playerCard(S, p));             // his money and holdings first
   // the stat line
   const L = p.line && !p.hh ? p.line : p.soldier ? p.line : S.line(p);
   f.append(el('h3', null, `Stats: ${L.body || ''}${L.rank ? `, ${'★'.repeat(Math.min(9, L.rank))} rank ${L.rank}` : ''}`));
@@ -247,7 +249,7 @@ export function squareCard(S, G, c) {
   kv('Open plots', c.free ? `${c.free} for sale, from ${fmt(c.cheapest, true)}` : c.plots.length ? 'All taken' : 'None');
   kv('Danger', c.danger ? `${c.danger} of 100, from ${[...new Set(c.threats)].join(', ') || 'threats further off'}` : 'Safe');
   kv('Land', c.land >= .99 ? 'All land' : c.land ? `${Math.round(c.land * 100)}% land, the rest water` : 'Open water');
-  f.append(dl); return f;
+  f.append(dl, plotCard(S, G, c)); return f;
 }
 
 export function buildingCard(S, e) {
@@ -287,5 +289,6 @@ export function buildingCard(S, e) {
     if (L.note) kv('Note', L.note);
     kv('Till', el('span', null, `${fmt(L.cash)}. Sold ${fmt(L.earned)} so far, wages paid ${fmt(L.paid)}${L.tickets ? `, tickets ${fmt(L.tickets)}` : ''}.`));
   }
-  f.append(dl); return f;
+  if (H?.owner && H.owner !== S.player?.hh) kv('Landlord', H.owner.name);
+  f.append(dl, ownerCard(S, e)); return f;
 }

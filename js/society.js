@@ -594,12 +594,15 @@ export function createSociety(W, picks, markers, opts = {}) {
 
   // ---- what a person needs each day ----
   S.needs = needs;
+  const EXTRA_FOOD = { meat: .2, fish: .2, cheese: .2, eggs: .1, honey: .03, garum: .05, olives: .1, fruit: .3, veg: .5, wine: .5, oil: .1, salt: .02 };
+  S.EXTRA_FOOD = EXTRA_FOOD;
   function needs(p) {
     if (p.kind === 'child') return { bread: .5, fruit: .3, eggs: .1 };
     const n = { bread: 1, veg: .5, fruit: .3, wine: p.kind === 'elder' ? .3 : .5, oil: .1, olives: .1, salt: .02 }, c = p.hh.cls;
     if (c !== 'poor') { n.cheese = .2; n.eggs = .1; n.fish = .1; n.honey = .03; }
     if (c === 'rich') { n.meat = .2; n.fish = .2; n.garum = .05; }
     if (p.gladiator) { n.barley = .3; delete n.wine; }                 // the barley men
+    const diet = p.hh.home?.diet; if (diet) for (const [k, m] of Object.entries(diet)) { if (!m) delete n[k]; else n[k] = (n[k] ?? EXTRA_FOOD[k] ?? .1) * m; }   // set by the owner of the house
     return n;
   }
   S.makes = p => { const L = p.job; if (!L) return {}; return { ...L.out }; };
@@ -609,7 +612,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   const svcKey = L => L.service ? 'svc_' + L.service : null;
   const stallFor = (L, k) => L.stalls?.find(st => st.goods.includes(k));
   function buy(p, k, qty, L) {                                       // a person buys goods at a place (or the island market)
-    const I = M(L ? L.island : p.hh.home.island), black = L && L.black, price = I.prices[k] * (black ? .7 : L && !L.market ? 1.05 : 1) * (GOODS[k].food && S.local ? S.local(L ? L.x : p.x, L ? L.z : p.z) : 1), from = L && (L.stock[k] || 0) > 0 ? L.stock : I.stock;
+    const I = M(L ? L.island : p.hh.home.island), black = L && L.black, price = I.prices[k] * (black ? .7 : L && !L.market ? 1.05 * (L.markup || 1) : 1) * (GOODS[k].food && S.local ? S.local(L ? L.x : p.x, L ? L.z : p.z) : 1), from = L && (L.stock[k] || 0) > 0 ? L.stock : I.stock;
     I.demand[k] = (I.demand[k] || 0) + qty;
     const got = Math.min(qty, Math.floor(from[k] || 0)); if (got <= 0) return 0; if (!GOODS[k].svc) p.carry = k;   // what they carry home
     const cost = price * got, tax = black ? 0 : cost * .01;
@@ -653,7 +656,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     }
     if (L.mint) { const I = M(L.island); for (const [ore, rate] of [['goldOre', 1], ['silverOre', 3], ['copperOre', 10]]) { const q = Math.min(I.stock[ore] || 0, rate * f); if (q > 0) { I.stock[ore] -= q; I.demand[ore] = (I.demand[ore] || 0) + q; S.earn(L.island, q * I.prices[ore] * 1.25, 'coins struck at the mint'); } } return; }
     if (L.service) { const k = svcKey(L), I = M(L.island); I.supply[k] = (I.supply[k] || 0) + 25 * f * OUTPUT(L.tier) * TOOL(toolRank(p)); }
-    if (L.retail) { for (const k of L.retail) if ((L.stock[k] || 0) < 6) stockUp(L, k, 10); if (!Object.keys(L.out).length) return; }
+    if (L.retail) { const kp = L.keep || 1; for (const k of L.retail) if ((L.stock[k] || 0) < 6 * kp) stockUp(L, k, 10 * kp); if (!Object.keys(L.out).length) return; }
     const outs = Object.entries(L.out); if (!outs.length) return;
     for (const [k, rate] of outs) {
       let q = rate * f * OUTPUT(L.tier) * TOOL(toolRank(p));            // build output = base yield x workshop rank x the worker's tools
@@ -694,7 +697,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     weapons: p => p.hh.fam?.greek ? 'xiphos' : 'gladius', helmets: p => p.hh.fam?.greek ? 'bronze helmet' : 'iron helmet', shields: p => p.hh.fam?.greek ? 'aspis (shield)' : 'scutum (shield)', armour: p => p.hh.fam?.greek ? 'bronze cuirass' : 'mail shirt' };
   const hasAt = (p, it, r) => p.inv.some(e => e[0] === it && (e[2] || 0) >= r);
   function wants(p, L) {
-    if (p.status === 'enslaved' || p.kind !== 'adult') return null; const hh = p.hh, cl = CLASSES[S.classOf(p)];
+    if (p.status === 'enslaved' || p.kind !== 'adult' || p.hh.home?.noLux) return null; const hh = p.hh, cl = CLASSES[S.classOf(p)];
     const reserve = cl.expense * 8 * hh.members.length, surplus = hh.savings + Math.max(0, p.purse) - reserve; if (surplus <= 0 || rnd() > .35) return null;
     const I = M(L.island), opts2 = cl.wants.filter(([k, r]) => r <= cl.cap && GOODS[k] && (L.market || L.sells.includes(k) || L.retail?.includes(k) || (L.service && k === 'svc_' + L.service)) && !(WANT_ITEM[k] && hasAt(p, WANT_ITEM[k](p), r)));
     for (const [k, r] of opts2) {
@@ -754,7 +757,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   S.showOn = L => L.arena ? S.t > .42 && S.t < S.showEnds(L) : /actor/.test(L.trade) ? S.t > .5 && S.t < .84 : false;
   S.showEnds = L => L.arena ? (S.festival() ? .85 : .8) : .84;
   // where a person goes to buy food: the nearest market, cookshop or food shop on their island
-  const near = (p, test) => { let best = null, bd = 1e9; for (const L of S.places) if (L.island === p.hh.home.island && test(L)) { const d = Math.hypot(L.x - p.x, L.z - p.z) * (.7 + rnd() * .6); if (d < bd) { bd = d; best = L; } } return best; };
+  const near = (p, test) => { let best = null, bd = 1e9; for (const L of S.places) if (L.island === p.hh.home.island && test(L)) { const d = Math.hypot(L.x - p.x, L.z - p.z) * (.7 + rnd() * .6) * (L.markup || 1) ** 2 / (L.draw || 1); if (d < bd) { bd = d; best = L; } } return best; };
   S.grocer = p => p.hh.kind === 'raider' ? near(p, L => L.raider && L.black) : near(p, L => (L.market || L.sells.includes('bread')) && (!L.pirate || p.hh.kind === 'pirate') && !L.raider && !L.onsite && !L.black) || S.foodStop(p);
   S.foodStop = p => p.hh.kind === 'raider' ? near(p, L => L.raider && L.black) : near(p, L => (L.market || L.sells.some(k => GOODS[k]?.food)) && (!L.pirate || p.hh.kind === 'pirate') && !L.raider && !L.onsite && !L.black);
   S.leisure = p => {
@@ -776,7 +779,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   S.school = p => near(p, L => L.service === 'lesson');
 
   // ---- evening at home: the day's pay goes into the family purse ----
-  S.home = (p) => { const hh = p.hh; if (p.kind === 'adult' && p.purse > 40 && p.status !== 'enslaved') { const k = Math.floor(p.purse * .7); p.purse -= k; hh.savings += k; } };
+  S.home = (p) => { const hh = p.hh; if (!p.player && p.kind === 'adult' && p.purse > 40 && p.status !== 'enslaved') { const k = Math.floor(p.purse * .7); p.purse -= k; hh.savings += k; } };
   function eat(hh) {
     for (const m of hh.members) {
       if (m.state === 'captive') continue;
@@ -787,7 +790,7 @@ export function createSociety(W, picks, markers, opts = {}) {
       if (fed < want && (hh.pantry.bread || 0) > 0) { const e = Math.min(hh.pantry.bread, want - fed); hh.pantry.bread -= e; fed += e; }
       if (fed < want && (hh.pantry.grain || 0) > 0) { const e = Math.min(hh.pantry.grain * 8, want - fed); hh.pantry.grain -= e / 8; fed += e; }   // home-baked loaves
       const ratio = want ? fed / want : 1; m.hunger = Math.max(0, Math.min(3, m.hunger + (1 - ratio) - .3));
-      if (m.hunger > 1) m.hp = Math.max(5, m.hp - 8 * m.hunger); else m.hp = Math.min(100, m.hp + 6 + (hh.home.tier || 0) + Math.max(0, (S.islands[hh.home.island]?.fx?.healthNet || 0) * .3));
+      if (m.hunger > 1) m.hp = Math.max(5, m.hp - 8 * m.hunger); else m.hp = Math.min(100, m.hp + 6 + (hh.home.tier || 0) + (hh.home.comfort || 0) * .5 + Math.max(0, (S.islands[hh.home.island]?.fx?.healthNet || 0) * .3));
       m.tired = 0;
     }
   }
@@ -871,6 +874,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   const goldMine = () => S.places.find(L => L.name === 'Mine'), ludusOn = id => S.places.find(L => L.ludus && L.island === id), arenaOn = id => S.places.find(L => L.arena && L.name === 'Amphitheatre' && L.island === id);
   S.debtPlace = p => p.debtTo === 'ludus' ? ludusOn(p.hh.home.island) || ludusOn('atlantis') : goldMine();
   function debts(hh) {
+    if (hh.player && hh.savings < 0) { const a = hh.members[0], t = Math.min(Math.max(0, a.purse), -hh.savings); a.purse -= t; hh.savings += t; }   // Shash keeps his money in his purse
     if (hh.savings > -30 * DENARIUS || hh.kind) return;
     if (hh.members.some(m => m.state === 'debt')) return;
     const a = hh.members.filter(m => m.kind === 'adult' && m.state !== 'captive' && m.status !== 'enslaved').sort((x, y) => y.hp - x.hp)[0]; if (!a) return;
@@ -954,7 +958,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     const goods = Object.entries(T.stock).filter(([k, q]) => q >= 1 && GOODS[k]).sort((a, b) => b[1] * GOODS[b[0]].base - a[1] * GOODS[a[0]].base).slice(0, 2);
     for (const [k, q] of goods) { const n = Math.min(q, Math.ceil(q * .6)); T.stock[k] -= n; camp.stock[k] = (camp.stock[k] || 0) + n; camp.sells = [...new Set([...camp.sells, k])]; took.push(`${Math.round(n)} ${GOODS[k].name.toLowerCase()}`); }
     if (T.herd) for (const a of ['sheep', 'goats', 'pigs', 'cattle']) if ((T.herd[a] || 0) >= 2) { const n = Math.min(T.herd[a] - 1, 2 + Math.floor(rnd() * 3)); T.herd[a] -= n; camp.stock[a] = (camp.stock[a] || 0) + n; took.push(`${n} ${a}`); break; }
-    const coin = Math.floor(Math.max(0, T.cash) * .4); if (coin > 0) { T.cash -= coin; chief.purse += coin; took.push(fmt(coin)); }
+    const coin = Math.floor(Math.max(0, T.cash) * (T.safe ? .1 : .4)); if (coin > 0) { T.cash -= coin; chief.purse += coin; took.push(fmt(coin)); }
     let cap = '';
     const vs = T.workers.filter(p => p.state !== 'captive' && p.kind === 'adult' && p.status !== 'enslaved' && p.hp > 5);
     if (vs.length && rnd() < .35) { const v = pick(vs); v.state = 'captive'; v.ransom = 8 * AUREUS; v.captiveAt = camp; v.heldSince = S.day; v.heldBy = 'raiders'; cap = ` and took ${v.name} into the hills for a ransom of ${fmt(v.ransom)}`; }
@@ -1275,12 +1279,16 @@ export function createSociety(W, picks, markers, opts = {}) {
     for (const L of S.places) {
       const reserve = 30 * DENARIUS * Math.max(1, L.posts); L.profit = 0;
       if (L.owner && !L.owner.city && L.cash > reserve) { const k = Math.floor((L.cash - reserve) * .6); L.cash -= k; L.owner.hh.savings += k; L.profit = k; }
+      L.profitAvg = L.profitAvg === undefined ? L.profit : L.profitAvg * .85 + L.profit * .15;
       if (L.owner?.city && L.cash > 0) { S.earn(L.island, Math.floor(L.cash * .5), 'income of public buildings'); L.cash *= .5; }
     }
     herds();
+    for (const H of S.homes) if (H.owner) for (const hh of H.households) if (hh !== H.owner) {   // tenants pay the owner of the house
+      const rent = Math.max(1, Math.round(S.valueOf(H) * .0005 * (1 + (H.comfort || 0) * .05))); hh.savings -= rent; H.owner.savings += rent; H.rent = (H.rent || 0) + rent;
+    }
     for (const L of S.places) for (const st of L.stalls || []) { st.owner.savings -= st.rent; st.paidRent += st.rent; if (L.owner?.city) S.earn(L.island, st.rent, 'stall rents'); else L.owner.hh.savings += st.rent; }
     for (const hh of S.households) { eat(hh); debts(hh); }
-    for (const p of adults()) { if (p.state === 'debt' || p.state === 'captive' || p.age >= 60 || p.status === 'enslaved' || p.gladiator || p.domestic) continue; if (!p.job || (p.job.owner !== p && rnd() < .12)) seekJob(p, p.job ? true : 'new'); sellLoot(p); }
+    for (const p of adults()) { if (p.player || p.state === 'debt' || p.state === 'captive' || p.age >= 60 || p.status === 'enslaved' || p.gladiator || p.domestic) continue; if (!p.job || (p.job.owner !== p && rnd() < .12)) seekJob(p, p.job ? true : 'new'); sellLoot(p); }
     for (const p of S.people) if (p.status === 'enslaved') p.peculium += 4;   // a small allowance, tips and side work
     ransoms(); manumission(); arrivals(); births(); shipping(); imports(); odysseus(); beasts(); pirateRecruits(); raiderRecruits(); upgrades(); patrons(); upkeep(); effects();
     if (S.day % 12 === 0) elections();
@@ -1427,17 +1435,17 @@ export function createSociety(W, picks, markers, opts = {}) {
     return Object.keys(SHOPS).sort((a, b) => sc(b) - sc(a))[Math.floor(rnd() * 3)];
   }
   const payFor = (what, hh) => { const c = S.COSTS[what]; if (hh) { if (hh.savings < c) return false; hh.savings -= c; return true; } if (T('atlantis').coins < c) return false; S.spend('atlantis', c, `building: ${what}`); return true; };
-  S.build = (what, island = 'atlantis') => {
+  S.build = (what, island = 'atlantis', o = {}) => {                 // o: { backer, plot, owner, paid } when a buyer chooses the plot and has paid already
     const B = BUILDS[what]; if (!B) return '';
-    const backer = B.priv ? S.households.filter(h => !h.kind && h.home.island === island && h.savings > S.COSTS[what] * 1.2 && h.owns.length < 4).sort((a, b) => b.savings - a.savings)[0] : null;
+    const backer = o.backer || (B.priv ? S.households.filter(h => !h.kind && h.home.island === island && h.savings > S.COSTS[what] * 1.2 && h.owns.length < 4).sort((a, b) => b.savings - a.savings)[0] : null);
     if (B.priv && !backer) return `No family can afford ${fmt(S.COSTS[what])} for a ${B.name.toLowerCase()} yet.`;
-    const free = S.plots.filter(q => !q.used && q.island === island).sort((a, b) => (b.price || 0) - (a.price || 0)), pl = backer ? free.find(q => backer.savings > S.COSTS[what] + (q.price || 0)) || free[free.length - 1] : free[0]; if (!pl) return 'No open plot left.';
-    if (!payFor(what, backer)) return `The treasury cannot pay ${fmt(S.COSTS[what])}.`;
-    if (backer && pl.price) { backer.savings -= pl.price; S.earn(island, pl.price, 'sales of public land (plots)'); }   // families buy the land from the city
+    const free = S.plots.filter(q => !q.used && q.island === island).sort((a, b) => (b.price || 0) - (a.price || 0)), pl = o.plot || (backer ? free.find(q => backer.savings > S.COSTS[what] + (q.price || 0)) || free[free.length - 1] : free[0]); if (!pl) return 'No open plot left.';
+    if (!o.paid && !payFor(what, backer)) return `The treasury cannot pay ${fmt(S.COSTS[what])}.`;
+    if (backer && pl.price && !o.paid) { backer.savings -= pl.price; S.earn(island, pl.price, 'sales of public land (plots)'); }   // families buy the land from the city
     pl.used = what; const type = B.type(), x = pl.x, z = pl.z;
     const L = addPlace(-1, B.name, { ...type, title: `New ${(type.title || B.name).replace(/^New /, '')}`, roles: type.roles || ROLES.find(([re]) => re.test(B.name))?.[1] }, x, z, island, door(x, z + 5), 'New plots');
     if (L.market) { for (const [nm, goods] of STALLS) { const hh = S.households.filter(h => !h.kind && h.home.island === island && !h.stall)[0]; if (hh) { hh.stall = true; L.stalls.push({ name: nm, goods, owner: hh, rent: DENARIUS, sold: 0, earned: 0, paidRent: 0 }); } } }
-    L.plot = pl; L.owner = backer ? backer.members[0] : city(island); if (backer) { backer.owns.push(L); } L.cash = 600; S.stats.opened++;
+    L.plot = pl; L.owner = o.owner || (backer ? backer.members[0] : city(island)); S.lastBuilt = L; if (backer) { backer.owns.push(L); } L.cash = 600; S.stats.opened++;
     S.onBuild?.({ x, z, name: L.title, place: L, plot: pl, island }, B.draw || what);
     for (const p of adults()) if (!p.job && p.status === 'free' && p.age < 60 && p.hh.home.island === island && openRole(L)) seekJob(p);
     say(`${backer ? backer.members[0].name : 'The city'} paid ${fmt(S.COSTS[what])} to build ${/^[AEIOU]/.test(B.name) ? 'an' : 'a'} ${B.name.toLowerCase()} on an open plot${backer && pl.price ? `, after buying the land for ${fmt(pl.price)}` : ''}.`, 'business', backer?.members[0]);
@@ -1447,7 +1455,7 @@ export function createSociety(W, picks, markers, opts = {}) {
     const I = island;
     if (what === 'families') {
       if (d > 0) { let H = S.homes.find(h => h.vacant && h.island === I); if (!H) { const pl = plotFor('house', I); if (!pl) return 'No empty house or open plot left. Add houses first.'; if (!payFor('house')) { pl.used = false; return 'The treasury cannot pay for a new house.'; } H = newHome(pl, 'house'); } H.vacant = false; const hh = household(H, 'poor', { bonus: 400 }); hire(hh); S.stats.arrivals++; return `${hh.name} moved into ${H.name.toLowerCase()} with ${hh.members.length} people.`; }
-      const hh = S.households.filter(h => !h.kind && h.home.island === I && !h.owns.length && !h.stall).sort((a, b) => a.savings - b.savings)[0]; if (!hh) return 'No family can leave.';
+      const hh = S.households.filter(h => !h.kind && !h.player && h.home.island === I && !h.owns.length && !h.stall).sort((a, b) => a.savings - b.savings)[0]; if (!hh) return 'No family can leave.';
       for (const m of hh.members) { quit(m); if (m.office) { const r = m.office.role; r.who.splice(r.who.indexOf(m), 1); } S.people.splice(S.people.indexOf(m), 1); }
       hh.home.households.splice(hh.home.households.indexOf(hh), 1); if (!hh.home.households.length) hh.home.vacant = true; S.households.splice(S.households.indexOf(hh), 1);
       say(`${hh.name} packed up and sailed away to find work elsewhere.`, 'arrival'); return `${hh.name} left the island.`;
@@ -1487,6 +1495,7 @@ export function createSociety(W, picks, markers, opts = {}) {
   };
 
   S.islandOf = islandOf; S.GOODS = GOODS;
+  S._in = { person, household, take, quit, openRole, seekJob, newHome, door, city, BUILDS, adults };   // for player.js
   effects();
   say('The treasury is sealed and counted. Day 1 begins.', 'day');
   return S;

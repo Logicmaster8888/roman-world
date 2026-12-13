@@ -4,11 +4,12 @@
 // draws gold labels over people and houses, and finds the person under the mouse.
 import { THREE, rnd, pick, M, G, mk, mergeGeos } from './kit.js';
 import { createSociety, DAY, fmt } from './society.js';
-import { occupied, field, slope, inSettlement } from './terrain.js';
+import { occupied, field, slope, inSettlement, onTrack, trackFor, markTrack, buildTrackSet } from './terrain.js';
 import { makeShip } from './buildings/harbor.js';
 import { upload } from './army.js';
 import { goodColor } from './trade.js';
 import { nearView, liveTiles } from './lod.js';
+import { createPlayer } from './player.js';
 
 const o3 = new THREE.Object3D(), col = new THREE.Color();
 const TUNIC = { rich: [0xf6f3ec, 0xf2efe6, 0xe9e4d8], mid: [0xd8c9a0, 0x5c6f8f, 0x7b8a4a, 0xc79a4a, 0x4f7f7a, 0xb08850], poor: [0x9c8a6a, 0x8a7a5a, 0xa8946c, 0x7a6a50, 0x9c4a2f] };
@@ -94,7 +95,7 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
       if (!round) { const a = gx * Ld.len / 2 * .85, b = gz * Ld.wid / 2 * .72, c = Math.cos(Ld.ry || 0), s = Math.sin(Ld.ry || 0); x = Ld.x + a * c + b * s; z = Ld.z - a * s + b * c; }
       else { x = Ld.x + gx * Ld.r; z = Ld.z + gz * Ld.r; if (Math.hypot(x - Ld.x, z - Ld.z) > Ld.r) continue; }
       const h = H(x, z), rd = W._roadD ? W._roadD(x, z) : 99;
-      if (h < 3 || h > 80 || slope(H, x, z) > .24 || rd < 12 || inCity(x, z) || inSettlement(W, x, z, 12) || occupied(W, x, z) || field(W, x, z) || treeNear(x, z, 6)) continue;
+      if (h < 3 || h > 80 || slope(H, x, z) > .24 || rd < 12 || inCity(x, z) || inSettlement(W, x, z, 12) || occupied(W, x, z) || field(W, x, z) || treeNear(x, z, 6) || onTrack(W, x, z)) continue;
       if (plots.some(q => Math.hypot(q.x - x, q.z - z) < step)) continue;
       const flat = [[12, 0], [-12, 0], [0, 12], [0, -12]].every(([a, b]) => !occupied(W, x + a, z + b) && !field(W, x + a, z + b) && slope(H, x + a, z + b) < .2 && H(x + a, z + b) > 3 && !treeNear(x + a, z + b, 6));
       const near = Math.max(0, ...towns.map(([tx, tz, w]) => w * Math.max(0, 1 - Math.hypot(tx - x, tz - z) / 700)));
@@ -232,8 +233,27 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
   const basket = inst(new THREE.BoxGeometry(.34, .22, .26), new THREE.MeshLambertMaterial({ color: 0xffffff }));   // tinted by what was bought
   const shown = [];
 
+  // Shash has his own figure: white sweater, dark trousers, round glasses. Faces +z like everyone else.
+  const heroFig = (() => {
+    const lam = c => new THREE.MeshLambertMaterial({ color: c }), sweater = lam(0xf3f1ea), rib = lam(0xe2ded2), trousers = lam(0x2f3644), shoe = lam(0x5a3a24), skin = lam(0xc99a70), hair = lam(0x241a14), black = new THREE.MeshBasicMaterial({ color: 0x111111 });
+    const g = new THREE.Group(), add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+    const limb = (x, y) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); g.add(piv); return piv; };
+    const legs = [-1, 1].map(s => { const L = limb(s * .095, .8); add(new THREE.CapsuleGeometry(.075, .58, 3, 8), trousers, 0, -.4, 0, L); add(new THREE.BoxGeometry(.12, .08, .24), shoe, 0, -.78, .04, L); return L; });
+    const torso = add(new THREE.CapsuleGeometry(.2, .4, 4, 10), sweater, 0, 1.1, 0); torso.scale.set(1.05, 1, .74);
+    add(new THREE.CylinderGeometry(.205, .205, .07, 10), rib, 0, .84, 0).scale.set(1.05, 1, .74);
+    add(new THREE.TorusGeometry(.075, .022, 6, 12).rotateX(Math.PI / 2), rib, 0, 1.4, 0);
+    const arms = [-1, 1].map(s => { const A = limb(s * .26, 1.32); add(new THREE.CapsuleGeometry(.062, .44, 3, 8), sweater, 0, -.26, 0, A); add(new THREE.SphereGeometry(.052, 8, 6), skin, 0, -.54, 0, A); return A; });
+    add(new THREE.CylinderGeometry(.055, .06, .1, 8), skin, 0, 1.46, 0);
+    add(new THREE.SphereGeometry(.15, 12, 10), skin, 0, 1.6, 0);
+    add(new THREE.SphereGeometry(.157, 12, 8, 0, Math.PI * 2, 0, Math.PI * .5), hair, 0, 1.62, -.012);
+    for (const s of [-1, 1]) { add(new THREE.TorusGeometry(.04, .009, 5, 14), black, s * .055, 1.61, .142); add(new THREE.BoxGeometry(.008, .008, .13), black, s * .1, 1.615, .08); }
+    add(new THREE.BoxGeometry(.03, .008, .008), black, 0, 1.615, .146);
+    g.scale.setScalar(1.06); g.visible = false; scene.add(g);
+    return { g, legs, arms };
+  })();
+
   // new houses and farms on open plots
-  const builtMeshes = new Map(), live = liveTiles(scene, mergeGeos);
+  const builtMeshes = new Map(), live = liveTiles(scene, mergeGeos), newTracks = []; let tracksDirty = false, trackMesh = null;
   const hip = (g, w, d, y, h, mat = M.roofA) => { const r = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, .5, 0), mat); r.position.y = y; r.scale.set(w * 1.08, h, d * 1.08); g.add(r); };
   const DRAW = {
     house: g => { mk(g, G.box, M.plaster, 0, 0, 0, 7, 3.4, 6); hip(g, 7, 6, 3.4, 1.6); mk(g, G.box, M.dark, 0, 0, 3.02, 1.1, 2.1, .06); },
@@ -251,12 +271,16 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
     (DRAW[kind] || DRAW.workshop)(g);
     g.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
     live.add(Hm, g); builtMeshes.set(Hm, g);                              // merged into its 200 m tile with the other new houses
+    if (W._tracks) { const others = [...S.homes, ...S.places].filter(o => o !== Hm && o !== Hm.place && (o.plot || o.pick < 0)), block = (x, z) => field(W, x, z) || treeNear(x, z, 2.5) || others.some(o => Math.abs(o.x - x) < 9 && Math.abs(o.z - z) < 9);
+      const t = trackFor(W, H, Hm.x, Hm.z, 7, null, 2, block); if (t) { t.name = `Track to ${Hm.name || 'a new house'}`; W._tracks.push(t); markTrack(W, t); newTracks.push(t); tracksDirty = true; } }   // a dirt track out to the road
     const box = new THREE.Box3().setFromObject(g), idx = picks.length, L = Hm.place || null;
     const desc = { house: 'A new house raised on an open plot.', farm: 'A new farm cleared on open land: a farmhouse, a fence and rows of crops.', bakery: 'A new bakery with its domed oven, built as the town grew.', workshop: 'A new workshop with a shop counter under an awning.', inn: 'A new inn (caupona) with rooms upstairs and a bar below.', warehouse: 'A new warehouse (horrea) for grain, oil and wine.', baths: 'New public baths (balnea), paid for by the city.', temple: 'A new temple, paid for by the city.' }[kind] || 'A new building on an open plot.';
     picks.push({ box, info: { name: L ? L.title : Hm.name, desc }, town: 'New plots' });
     const dr = door(Hm.x, Hm.z, { box }); Hm.pick = idx; Hm.door = dr;
     const e = S.byPick.get(idx) || {}; if (Hm.households) e.home = Hm; if (L) { e.place = L; L.door = dr; L.pick = idx; } S.byPick.set(idx, e);
   };
+  // Shash takes his empty house near the banker's table before the first wave of settlers comes
+  const hero = createPlayer(S);
   // the first wave of settlers: families come for the open posts and build on open plots (now that houses can be drawn)
   S.arrivals?.(true);
   // open farmland with no farm on it gets one: a family clears the plot, builds a farmhouse and sows it
@@ -327,13 +351,21 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
       const p = shown[i], q = p.seat; if (q) p.y = q.y; else { const gy = ground(p.x, p.z); p.y = p.y === undefined || Math.abs(p.y - gy) > 3 ? gy : p.y + (gy - p.y) * Math.min(1, dt * 6); }
       const s = p.kind === 'child' ? .6 + Math.min(p.age, 14) * .022 : 1, walking = !!p.path || p.moving, bob = walking ? Math.abs(Math.sin(time * 7 + p.seed * 9)) * .06 : q && !q.stand && S.showOn(p.seatAt) ? Math.max(0, Math.sin(time * 8 + p.seed * 9)) * .07 : 0;
       let ox = 0, oz = 0; if (p.path) { const c = Math.cos(p.ry || 0), sn = Math.sin(p.ry || 0); ox = c * p.lane; oz = -sn * p.lane; }
-      o3.position.set(p.x + ox, p.y + bob, p.z + oz); o3.rotation.set(0, p.ry || 0, 0); o3.scale.set(s, q?.sit ? s * .8 : s, s); o3.updateMatrix();
+      o3.position.set(p.x + ox, p.y + bob, p.z + oz); o3.rotation.set(0, p.ry || 0, 0); o3.scale.set(s, q?.sit ? s * .8 : s, s); if (p.player) o3.scale.setScalar(0); o3.updateMatrix();
       body.setMatrixAt(i, o3.matrix); head.setMatrixAt(i, o3.matrix); body.setColorAt(i, col.set(p.color)); head.setColorAt(i, col.set(p.skin));
       if ((p.plan === 'home' && p.lastBuy && p.path) || p.plan === 'shop') { o3.position.set(p.x + ox + Math.cos(p.ry || 0) * .3, p.y + bob + .75, p.z + oz - Math.sin(p.ry || 0) * .3); o3.updateMatrix(); }
       else o3.scale.setScalar(0), o3.updateMatrix();
       basket.setMatrixAt(i, o3.matrix); basket.setColorAt(i, col.set(goodColor(p.carry)));
     }
     for (const m of [body, head, basket]) { m.count = n; upload(m, n); }
+    if (tracksDirty) { tracksDirty = false; trackMesh = buildTrackSet(scene, H, newTracks, mergeGeos, trackMesh); }   // new houses' tracks, one draw
+    { const p = hero, F = heroFig, out = !p.inside && p.state !== 'captive' && !p.ride;          // Shash's own figure
+      F.g.visible = out; if (out) {
+        const gy = ground(p.x, p.z); if (p.y === undefined || Math.abs(p.y - gy) > 3) p.y = gy;
+        const walking = !!p.path || p.moving, sw = walking ? Math.sin(time * 8.5) : 0, c = Math.cos(p.ry || 0), sn = Math.sin(p.ry || 0), ln = p.path ? p.lane : 0;
+        F.g.position.set(p.x + c * ln, p.y + (walking ? Math.abs(sw) * .04 : 0), p.z - sn * ln); F.g.rotation.y = p.ry || 0;
+        F.legs[0].rotation.x = sw * .55; F.legs[1].rotation.x = -sw * .55; F.arms[0].rotation.x = -sw * .4; F.arms[1].rotation.x = sw * .4;
+      } }
     // the merchant fleet
     if (lanePts) { const Lw = laneAcc[laneAcc.length - 1]; for (const f of fleet) {
       if (f.wait > 0) f.wait -= sdt; else { f.d += f.dir * 7 * sdt; if (f.d >= Lw || f.d <= 0) { f.d = Math.max(0, Math.min(Lw, f.d)); f.dir *= -1; f.wait = 20; } }
@@ -343,5 +375,5 @@ export function createCitizens(scene, W, H, ground, picks, markers, trees = []) 
     } }
   }
 
-  return { S, update, labels, show, pickPerson, people, plots, nodes, route, door, shown };
+  return { S, update, labels, show, pickPerson, people, plots, nodes, route, door, shown, hero, go: (p, L, plan) => { if (p.sp === undefined) init(p); goPlace(p, L, plan); } };
 }

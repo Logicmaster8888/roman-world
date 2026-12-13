@@ -20,6 +20,7 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 
 ## Controls
 - **Map:** drag to move, right-drag or Shift-drag to turn and tilt, wheel to zoom. W A S D move, Q E turn, R F zoom. Click a building to inspect it.
+- **Shash:** the world opens following Shash, a banker from New York with 100 gold. His card lists his money and what he owns; the Shash button in the places list picks him up again. Click a shop or workshop (or an empty house) to see its price and buy it; with Map squares on, click a square to buy a plot and build on it. What he owns gets an owner panel: fittings, what a house buys each day, what a shop stocks, how full its shelves are and what it charges.
 - **Walk the streets:** button in the places panel. W A S D walk, Shift run, drag to look, Esc to return to the map.
 - **Map squares:** button in the places panel. Each press shows the next layer over the map in 100 m squares: people, food prices nearby, danger, open plots, then off. Click a square to read it. The economy panel's Squares tab lists the busiest, dearest, most dangerous and most open squares.
 - **Train units:** button in the places panel, or click the Campus Martius, legion camp, gymnasium or naval harbour. Pick Rome or Greece, queue up to five units, then watch them march out to drill. Each unit has a short history; each side has notes on how its soldiers lived.
@@ -28,7 +29,9 @@ The island is round, with a mountain in the middle. Atlantis sits on the east co
 | File | What it does |
 |---|---|
 | `js/world.js` | The world as data: islands, settlements and their districts, sites, carved basins, aqueducts, roads (with branches), sea lanes. Start here to grow the world. |
-| `js/terrain.js` | Island height field, terraces, ground colours, farm fields, sea, roads, tree instancing. The ground is drawn in 200 m tiles at four levels of detail. |
+| `js/terrain.js` | Island height field, terraces, ground colours, farm fields, sea, roads, dirt tracks, tree instancing. The ground is drawn in 200 m tiles at four levels of detail. Every farm, villa, workshop and new house off the paved roads gets a dirt track to the nearest road or track; fields, trees and plots keep off them. |
+| `js/player.js` | Shash, and buying: the island's price level from a basket of goods, prices for businesses (cost to build here today, three months of profit, stock and till, plus a tenth), plots and empty houses, building on owned plots, fittings, and owner settings. |
+| `js/owner.js` | The buy and owner panels on the cards. |
 | `js/kit.js` | Materials, primitive helpers (box, roof, column, steps, rail), click registry, markers, and the baker that merges buildings into one mesh per material. |
 | `js/lod.js` | Detail by distance: building pieces in 100 m tiles by size, rings that hide small pieces far from the camera, thinned crops and trees, merged ships and carts, and tiles for houses built during play. |
 | `js/grid.js` | The map in 100 m squares: people, residents, food on hand nearby (which sets local food prices), open plots and danger in each, recounted every two seconds, and the overlay that paints them. |

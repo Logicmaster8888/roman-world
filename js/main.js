@@ -2,7 +2,7 @@
 import { THREE, seed, bake, mergeGeos } from './kit.js';
 import { chunkStore, updateLOD, lodStats, RING } from './lod.js';
 import { WORLD } from './world.js';
-import { makeHeight, buildTerrain, buildRoad, scatterTrees, buildTrees, terraceH } from './terrain.js';
+import { makeHeight, buildTerrain, buildRoad, scatterTrees, buildTrees, terraceH, layTracks, buildTracks, clearTrackTrees } from './terrain.js';
 import { buildSettlement, buildSite } from './towns.js';
 import { aqueduct } from './buildings/aqueduct.js';
 import { crops } from './buildings/farm.js';
@@ -174,6 +174,7 @@ const places = [];
 function flyTo(P) { if (mode === 'walk') setMode('map'); goal = { tx: P.x, tz: P.z + (P.r || 40) * .2, dist: P.dist }; }
 function go(P) {                                     // fly there, and say who or what it is if it moves
   flyTo(P);
+  if (P.onGo) { P.onGo(); return; }
   if (!P.desc) return;
   marker.visible = false; $('info').innerHTML = '';
   const h = document.createElement('h2'); h.textContent = P.name;
@@ -181,6 +182,9 @@ function go(P) {                                     // fly there, and say who o
   $('info').append(h, d);
 }
 function makeUI() {
+  const me = citizens.hero;                           // Shash first: his label follows him, and the button picks him up again
+  if (me) places.push({ name: 'Shash', kind: 'you', get x() { return me.x; }, get z() { return me.z; }, get y() { return me.y ?? H(me.x, me.z); }, r: 3, dist: 34, lift: 2.4, near: 700,
+    onGo: () => { showPerson(me); follow = me; } });
   for (const T of WORLD.settlements) places.push({ name: T.name, kind: T.tier, x: T.x, z: T.z, y: T.y, r: T.r, dist: T.tier === 'city' ? 340 : 130, lift: T.tier === 'city' ? 70 : 28 });
   for (const S of WORLD.sites) if (S.label) places.push({ name: S.label, kind: 'landmark', x: S.x, z: S.z, y: S.y, r: S.r, dist: S.r * 3.2 + 40, lift: 26 });
   for (const S of WORLD.isles || []) places.push({ name: S.name, kind: 'island', x: S.x, z: S.z, y: Math.max(H(S.x, S.z), 0), r: S.wid, dist: S.len * .75, lift: 90 });
@@ -212,7 +216,9 @@ async function build() {
   seed(WORLD.seed);
   status('Raising the island…'); await tick();
   H = makeHeight(WORLD);
+  layTracks(WORLD, H);                                // dirt tracks first, so the fields, trees and plots keep off them
   buildTerrain(scene, H, WORLD);
+  buildTracks(scene, H, WORLD, mergeGeos);
   const roadPts = WORLD._roads;
   for (const p of roadPts) buildRoad(scene, p);
   const trees = [], markers = [];
@@ -229,6 +235,7 @@ async function build() {
   status('Sowing wheat and planting vines…'); await tick();
   crops(scene, H, WORLD, trees);
   scatterTrees(H, WORLD, trees, roadPts);
+  clearTrackTrees(WORLD, trees);
   buildTrees(scene, trees);
   status('Filling the streets…'); await tick();
   life = createLife(scene, WORLD, H, ground, markers, roadPts);
@@ -244,6 +251,15 @@ async function build() {
   grid = createGrid(WORLD, H, ground, citizens.S, scene);
   makeUI(); select();
   const S = citizens.S;
+  S.ui = {
+    refresh: () => { if (shownSquare) $('info').replaceChildren(squareCard(S, grid, shownSquare)); else if (shownPerson) showPerson(shownPerson); else if (shownPick != null && shownPick >= 0) refreshPick(); },
+    show: X => {                                      // a business, a house or a plot from Shash's list
+      flyTo({ x: X.x, z: X.z, r: 30, dist: 90 });
+      if (X.pick >= 0) showPick(X.pick);
+      else if (grid) { const c = grid.at(X.x, X.z); if (c) { if (grid.layer < 0) $('gridbtn').click(); shownPerson = null; shownPick = null; follow = null; shownSquare = c; $('info').replaceChildren(squareCard(S, grid, c)); } }
+    },
+  };
+  if (citizens.hero) { const me = citizens.hero; Object.assign(cam, { tx: me.x, tz: me.z, dist: 34, pitch: .55 }); showPerson(me); follow = me; if (me.job) citizens.go(me, me.job, 'work'); }   // open on Shash, following him on his way to work
   panel = armyPanel(army, { flyTo, goTo: name => { const P = places.find(p => p.name === name); if (P) flyTo(P); }, cost: def => S.fmt(S.trainCost(def)), pay: def => S.payTraining(def), soldier: (u, man) => S.soldier(u, man), power: (def, exp) => S.unitPower(def, exp), recruitXp: () => S.recruitXp('atlantis'), treasury: () => S.fmt(S.treasury('atlantis').coins) });
   S.forces = () => army.units;
   dash = dashboard(citizens, { grid, showSquare: c => { if (grid.layer < 0) $('gridbtn').click(); shownSquare = c; $('info').replaceChildren(squareCard(S, grid, c)); flyTo({ x: c.x, z: c.z, r: 50, dist: 260 }); }, army: () => army, showPerson: p => { showPerson(p); const P = p.x != null ? { x: p.x, z: p.z, r: 10, dist: 60 } : places.find(q => q.name === 'Odysseus\'s ship'); if (P) flyTo(P); } });
@@ -255,7 +271,7 @@ async function build() {
     legend();
   });
   $('loading').remove();
-  window.__atlantis = { cam, perf, renderer, lodStats, RING, grid, places, army, trade, setMode, walker, flyTo, scene, econ, creatures, work, citizens, S, dash, showPerson,
+  window.__atlantis = { follow: p => { follow = p; goal = null; }, cam, perf, renderer, lodStats, RING, grid, places, army, trade, setMode, walker, flyTo, scene, econ, creatures, work, citizens, S, dash, showPerson,
     find: n => { const p = picks.find(q => q.info.name === n); if (!p) return null; const c = p.box.getCenter(new THREE.Vector3()); return [c.x, c.y, c.z]; },
     look: (n, dist = 60, yaw = .6, pitch = .6) => { const c = window.__atlantis.find(n); if (c) Object.assign(cam, { tx: c[0], tz: c[2], dist, yaw, pitch }); return c; } };   // handy from the browser console
   window.__world = { picks: picks.length, trees: trees.length, markers: markers.length, units: army.units.length, kinds: [...new Set(markers.map(m => m.kind + (m.job ? ':' + m.job : '')))].join(' ') };
@@ -276,7 +292,16 @@ function treasury() {                               // the treasury line in the 
   const s = document.createElement('span'); s.textContent = `Day ${S.day + 1}. ${S.people.length} people. ${econ.treasury.last}`;
   el.append(b, s);
   if (dash) dash.render(); if (grid && grid.layer >= 0) legend();
-  if (shownSquare) $('info').replaceChildren(squareCard(S, grid, shownSquare)); else if (shownPerson) showPerson(shownPerson); else if (shownPick != null && shownPick >= 0) { const box = $('info').querySelector('dl.kv'); if (box) box.replaceWith(buildingCard(S, S.byPick.get(shownPick))); }
+  if (shownSquare) $('info').replaceChildren(squareCard(S, grid, shownSquare)); else if (shownPerson) showPerson(shownPerson); else if (shownPick != null && shownPick >= 0) refreshPick();
+}
+function refreshPick() { const S = citizens.S, box = $('info').querySelector('dl.kv'); $('info').querySelector('.owner')?.remove(); if (box) box.replaceWith(buildingCard(S, S.byPick.get(shownPick))); }
+function showPick(i) {                               // select a building by its pick, as a click would
+  const best = picks[i]; if (!best) return;
+  shownPerson = null; shownSquare = null; follow = null; delete $('info').dataset.person;
+  marker.box.copy(best.box).expandByScalar(.4); marker.visible = true;
+  const h = document.createElement('h2'); h.textContent = best.info.name;
+  const d = document.createElement('p'); d.textContent = best.info.desc;
+  $('info').replaceChildren(h, d); shownPick = i; $('info').append(buildingCard(citizens.S, citizens.S.byPick.get(i)));
 }
 function frame() {
   requestAnimationFrame(frame);

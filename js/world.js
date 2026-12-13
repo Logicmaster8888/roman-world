@@ -87,9 +87,9 @@ export const WORLD = {
     { type: 'beach', label: 'Atlantis beach', x: 50, z: 422, r: 42, flat: false, ry: 1.22 },
     { type: 'boardwalk', label: 'Boardwalk', x: 112, z: 290, r: 2, flat: false, pts: [[160, 208], [138, 222], [127, 236], [122, 250], [119, 264], [116, 280], [111, 294], [106, 308], [100, 320], [94, 332], [88, 344], [83, 356], [78, 368], [72, 380], [66, 392]] },
     // the mountain: stairs from the Grand entrance up past an inn to the Altar of Zeus on the summit
-    { type: 'summitAltar', label: 'Altar of Zeus', x: -560, z: 0, r: 12, cliff: 8 },
+    { type: 'summitAltar', label: 'Altar of Zeus', x: -560, z: 0, r: 12, y: 199, cliff: 14 },   // summit levelled a little so the last flights stay gentle
     { type: 'mountainInn', label: 'Mountain inn', x: -440, z: 24, r: 12, cliff: 6 },
-    { type: 'stairway', label: 'Mountain stairs', x: -420, z: 0, r: 2, flat: false, pts: [[-290, 0], [-548, 0]] },
+    { type: 'stairway', label: 'Mountain stairs', x: -420, z: 0, r: 2, flat: false, pts: [[-290, 0], [-293, 7], [-296, 15], [-300, 22], [-303, 29], [-306, 37], [-307, 38], [-315, 43], [-321, 49], [-326, 55], [-332, 62], [-337, 68], [-343, 74], [-350, 80], [-357, 83], [-359, 84], [-361, 76], [-365, 68], [-369, 61], [-373, 54], [-378, 47], [-382, 40], [-386, 32], [-390, 25], [-395, 17], [-399, 10], [-403, 4], [-408, -3], [-413, -9], [-418, -15], [-423, -21], [-430, -27], [-435, -33], [-442, -39], [-449, -45], [-457, -50], [-464, -54], [-472, -58], [-480, -61], [-486, -64], [-485, -56], [-484, -48], [-484, -40], [-485, -32], [-486, -24], [-489, -16], [-492, -7], [-495, 0], [-499, 7], [-505, 14], [-512, 20], [-518, 24], [-525, 28], [-527, 29], [-526, 20], [-526, 11], [-528, 2], [-532, -6], [-538, -13], [-543, -16], [-540, -8], [-541, 0], [-547, 0]] },
     { type: 'springLake', label: 'Spring lake', x: -462, z: -186, r: 20, cliff: 8 },
     // horses on the western plains
     // workplaces for every trade (industry.js): each buys its inputs and sells what it makes
